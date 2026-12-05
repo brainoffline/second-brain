@@ -8,11 +8,12 @@ import * as views from './views.js';
 import * as taskViews from './views/tasks.js';
 import { dropTarget, moved } from './views/grid-drag.js';
 import * as processViews from './views/process.js';
+import * as projectViews from './views/projects.js';
 import * as tasks from './tasks.js';
 import * as ideas from './ideas.js';
 import { resolveFollowUp, waitOnExternal, waitOnItem, stopWaiting, waitingLabel, releasedNow } from './waiting.js';
 import { answerLetGo, placeOnGrid, quadrantOf, QUADRANTS } from './grid.js';
-import { newProject, activeProjects } from './projects.js';
+import { newProject, editProject, activeProjects, projectJustFinished } from './projects.js';
 import { createCelebrator } from './celebrate/index.js';
 import celebrations from './celebrate/anims/index.js';
 import { contextList, addContext } from './contexts.js';
@@ -54,15 +55,20 @@ function toast(text) {
 // there, so it can keep what was typed.
 const sheet = {
   onDismiss: null,
-  open(html, onDismiss) {
+  back: null, // runs after this sheet closes, to return to the sheet it was opened from
+  open(html, onDismiss, back) {
     overlay.innerHTML = `<div class="backdrop"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`;
     sheet.onDismiss = onDismiss ?? null;
+    sheet.back = back ?? null;
     resolveMedia(overlay);
     return overlay.querySelector('.sheet');
   },
   close() {
+    const { back } = sheet;
     overlay.innerHTML = '';
     sheet.onDismiss = null;
+    sheet.back = null;
+    back?.();
   },
   dismiss() {
     const fn = sheet.onDismiss;
@@ -233,7 +239,7 @@ function render() {
     const view = {
       today: () => taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()) }),
       inbox: () => views.inbox(all, store.allExtracted()),
-      tasks: () => taskViews.tasksScreen(all, now, { context: state.tasksContext, contexts: contextList(settings()), mode: state.tasksMode, extracted: store.allExtracted() }),
+      tasks: () => taskViews.tasksScreen(all, now, { context: state.tasksContext, contexts: contextList(settings()), mode: state.tasksMode, extracted: store.allExtracted(), projectsHtml: projectViews.projectStrip(all) }),
       ideas: () => views.comingSoon('Ideas'),
       notes: () => views.notes(all),
       inspire: () => views.inspire(all),
@@ -242,6 +248,7 @@ function render() {
     }[state.view]();
     app.innerHTML = `${views.header(theme, now, statusLine())}${['today', 'inbox'].includes(state.view) ? views.captureBar() : ''}<main>${view}</main>${views.bottomNav(state.view, all)}`;
     resolveMedia(app);
+    refreshProjectPage();
   });
 }
 
@@ -671,6 +678,7 @@ function decide(choice) {
     const project = newProject({ name: idea.text || extracted?.linkTitle || 'New project' }, now, crypto.randomUUID());
     save(project);
     save(ideas.editIdea(ideas.keepIdea(idea, now), { projectId: project.id }, now));
+    sheet.back = () => openProject(project.id); // the page opens when the round ends
     toast('Project started');
   }
   if (choice === 'inspire') {
@@ -714,10 +722,10 @@ function saveTaskFromIdea() {
 
 // ---------- task sheet ----------
 
-let taskSheetState = null; // { id, showProjects, waitPick }
+let taskSheetState = null; // { id, showProjects, waitPick, back }
 
-function openTaskSheet(id) {
-  taskSheetState = { id, showProjects: false, waitPick: false };
+function openTaskSheet(id, back = null) {
+  taskSheetState = { id, showProjects: false, waitPick: false, back };
   showTaskSheet({ top: true });
 }
 
@@ -736,7 +744,7 @@ function showTaskSheet({ top = false } = {}) {
     extracted: task.sourceIdeaId ? store.extracted(task.sourceIdeaId) : null,
   });
   const shown = overlay.querySelector('.sheet > .task-sheet')?.parentElement;
-  const body = shown ?? sheet.open(html, () => { commitTaskForm(); taskSheetState = null; });
+  const body = shown ?? sheet.open(html, () => { commitTaskForm(); taskSheetState = null; }, taskSheetState.back);
   if (shown) { body.innerHTML = html; resolveMedia(body); }
   if (top) body.scrollTop = 0;
   const form = body.querySelector('form');
@@ -779,6 +787,112 @@ const WAIT_PROBLEM = {
   self: 'A task cannot wait on itself.',
   cycle: 'That task is already waiting on this one, so this one cannot wait on it.',
 };
+
+// ---------- projects ----------
+
+let projectPageState = null; // { id, doneOpen }
+
+// Paints in place when the page is already open, so a completed task updates the progress live.
+function showProjectPage() {
+  const project = projectPageState && store.get(projectPageState.id);
+  if (!project || project.kind !== 'project') { projectPageState = null; sheet.close(); return; }
+  const html = projectViews.projectPage(project, items(), new Date(), {
+    contexts: contextList(settings()), extracted: store.allExtracted(), doneOpen: projectPageState.doneOpen,
+  });
+  const shown = overlay.querySelector('.sheet > .project-page')?.parentElement;
+  const body = shown ?? sheet.open(html, () => { projectPageState = null; });
+  if (shown) body.innerHTML = html;
+  return body;
+}
+
+function openProject(id) {
+  if (!store.get(id)) return;
+  projectPageState = { id, doneOpen: false };
+  showProjectPage().scrollTop = 0;
+}
+
+function refreshProjectPage() {
+  if (projectPageState && overlay.querySelector('.sheet > .project-page')) showProjectPage();
+}
+
+// project: an existing one, or null to start a new one (whose page opens once it is saved).
+function openProjectSheet(project) {
+  const back = project && projectPageState?.id === project.id ? () => openProject(project.id) : null;
+  const body = sheet.open(projectViews.projectSheet(project), null, back);
+  body.querySelector('form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveProjectForm(event.target, project);
+  });
+  if (!project) body.querySelector('[name="name"]').focus();
+}
+
+function saveProjectForm(form, project) {
+  const name = form.name.value.trim();
+  if (!name) { form.name.focus(); toast('Give the project a name'); return; }
+  const now = new Date();
+  const status = form.status.value || 'active';
+  const fields = { name, emoji: form.emoji.value.trim() || '📁', goal: form.goal.value.trim() };
+  if (!project) {
+    let created = newProject(fields, now, crypto.randomUUID());
+    if (status !== 'active') created = editProject(created, { status }, now);
+    save(created);
+    sheet.close();
+    openProject(created.id);
+    toast('Project started');
+    return;
+  }
+  const next = editProject(project, { ...fields, status }, now);
+  save(next);
+  sheet.close(); // returns to the project page
+  if (projectJustFinished(project, next)) {
+    celebrator.finale();
+    toast('Project done. Well done!');
+  }
+}
+
+let projectTaskDraft = null; // { projectId, text, firstStep, timeframe }
+
+function readProjectTaskForm() {
+  const form = overlay.querySelector('form.project-task-sheet');
+  if (!form || !projectTaskDraft) return;
+  projectTaskDraft.text = form.text.value;
+  projectTaskDraft.firstStep = form.firstStep.value;
+}
+
+function showProjectTask() {
+  const project = projectTaskDraft && store.get(projectTaskDraft.projectId);
+  if (!project) { projectTaskDraft = null; sheet.close(); return; }
+  const html = projectViews.projectTaskSheet(project, projectTaskDraft);
+  const shown = overlay.querySelector('.sheet > .project-task-sheet')?.parentElement;
+  const body = shown ?? sheet.open(html, () => { projectTaskDraft = null; }, () => { projectTaskDraft = null; openProject(project.id); });
+  if (shown) body.innerHTML = html;
+  body.querySelector('form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveProjectTask();
+  });
+}
+
+function openProjectTask(projectId) {
+  projectTaskDraft = { projectId, text: '', firstStep: '', timeframe: null };
+  showProjectTask();
+  overlay.querySelector('form.project-task-sheet [name="text"]')?.focus();
+}
+
+function saveProjectTask() {
+  readProjectTaskForm();
+  const draft = projectTaskDraft;
+  if (!draft?.timeframe) return;
+  const text = draft.text.trim();
+  if (!text) {
+    overlay.querySelector('form.project-task-sheet [name="text"]')?.focus();
+    toast('Give the task a few words');
+    return;
+  }
+  save(tasks.newTask({ text, firstStep: draft.firstStep.trim(), timeframe: draft.timeframe, projectId: draft.projectId }, new Date(), crypto.randomUUID()));
+  projectTaskDraft = null;
+  sheet.close(); // returns to the project page
+  toast('Task added');
+}
 
 // ---------- contexts editor ----------
 
@@ -891,7 +1005,22 @@ const actions = {
     if ('close' in el.dataset) sheet.close();
     releaseWaiters();
   },
-  'task-open'(el) { openTaskSheet(el.dataset.id); },
+  'task-open'(el) {
+    const page = el.closest('.project-page');
+    openTaskSheet(el.dataset.id, page ? () => openProject(page.dataset.id) : null);
+  },
+  'project-open'(el) { openProject(el.dataset.id); },
+  'project-new'() { openProjectSheet(null); },
+  'project-edit'(el) { openProjectSheet(store.get(el.dataset.id)); },
+  'project-done-toggle'() { if (projectPageState) { projectPageState.doneOpen = !projectPageState.doneOpen; refreshProjectPage(); } },
+  'project-add-task'(el) { openProjectTask(el.dataset.id); },
+  'project-sheet-cancel'() { sheet.close(); },
+  'ptask-when'(el) {
+    if (!projectTaskDraft) return;
+    readProjectTaskForm();
+    projectTaskDraft.timeframe = el.dataset.timeframe;
+    showProjectTask();
+  },
   'tasks-context'(el) { state.tasksContext = el.dataset.context || null; render(); },
   'tasks-mode'(el) { state.tasksMode = el.dataset.mode; render(); },
   'idea-open'() { toast('Ideas open here soon'); },

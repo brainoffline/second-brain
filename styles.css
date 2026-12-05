@@ -618,6 +618,46 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 /* ---------- Tasks tab ---------- */
 
 .projects-strip:empty { display: none; }
+
+/* ---------- projects ---------- */
+
+.pstrip { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 6px; scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
+.pchip {
+  flex: none; scroll-snap-align: start; display: flex; flex-direction: column; justify-content: center; gap: 6px;
+  min-height: 56px; min-width: 112px; max-width: 200px; padding: 8px 12px; text-align: left;
+  border-radius: 14px; border: 1px solid var(--line); background: var(--surface);
+}
+.pchip-top { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 600; min-width: 0; }
+.pchip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pchip-new { align-items: center; color: var(--muted); font-size: 15px; font-weight: 600; border-style: dashed; }
+.pbar { display: block; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.pbar b { display: block; height: 100%; border-radius: 3px; background: var(--a2); }
+.pbar.big { height: 12px; border-radius: 6px; }
+.pbar.big b { border-radius: 6px; }
+
+.sheet:has(> .project-page) {
+  max-width: none; width: 100%; height: 100dvh; max-height: none;
+  border-radius: 0; padding: 0; animation: none; overscroll-behavior: contain;
+}
+.project-page {
+  min-height: 100%; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px;
+  padding: max(10px, env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+}
+#overlay:has(.project-page) ~ #toast { top: calc(64px + env(safe-area-inset-top)); bottom: auto; }
+.project-title { margin: 0; font-size: 22px; overflow-wrap: anywhere; }
+.status-chip { align-self: flex-start; min-height: 28px; display: inline-flex; align-items: center; padding: 0 12px; font-size: 13px; }
+.status-chip.status-active { background: var(--day-bg); color: var(--day-ink); border-color: transparent; }
+.status-chip.status-done { background: var(--a2); color: var(--ink-on-accent); border-color: transparent; }
+.project-goal { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.project-progress-text { margin-top: 6px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.done-toggle { text-decoration: none; font-weight: 600; padding: 0; }
+.done-row .row-title { color: var(--muted); text-decoration: line-through; }
+.project-ideas .card-label { margin-right: 4px; }
+.project-sheet textarea {
+  width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--page); font-size: 16px; font-family: inherit; resize: vertical;
+}
+.project-sheet .ctx-emoji { max-width: 140px; }
 .tasks-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .ctx-filter { flex: 0 1 auto; }
 .chip.ctx-only { flex: none; min-width: 44px; min-height: 44px; padding: 0 10px; font-size: 18px; }

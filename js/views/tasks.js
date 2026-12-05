@@ -72,7 +72,7 @@ function contextEmojis(task, contexts) {
 }
 
 // Tapping the row opens the task sheet; the circle completes it.
-function taskRow(task, items, now, contexts) {
+export function taskRow(task, items, now, contexts) {
   const meta = [
     contextEmojis(task, contexts),
     task.remindAt ? `<span class="when">${ICONS.bell}${esc(whenLabel(task.remindAt, now))}</span>` : '',
@@ -202,10 +202,10 @@ export function gridPicker(item) {
   </div>`;
 }
 
-// opts: { context, contexts, mode: 'list' | 'grid', extracted }
-export function tasksScreen(items, now, { context = null, contexts = [], mode = 'list', extracted = null } = {}) {
+// opts: { context, contexts, mode: 'list' | 'grid', extracted, projectsHtml } — projectsHtml is the strip from views/projects.js.
+export function tasksScreen(items, now, { context = null, contexts = [], mode = 'list', extracted = null, projectsHtml = '' } = {}) {
   const top = `
-  <div class="projects-strip" data-slot="projects"></div>
+  <div class="projects-strip" data-slot="projects">${projectsHtml}</div>
   ${contextFilter(context, contexts)}
   ${modeSwitch(mode)}`;
   if (mode === 'grid') return `${top}${gridScreen(items, now, { context, extracted })}`;
