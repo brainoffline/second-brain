@@ -6,10 +6,14 @@ import { createLocalBackend } from './backends/local.js';
 import { dailyTheme } from './art.js';
 import * as views from './views.js';
 import * as taskViews from './views/tasks.js';
+import * as processViews from './views/process.js';
 import * as tasks from './tasks.js';
 import * as ideas from './ideas.js';
-import { resolveFollowUp } from './waiting.js';
-import { answerLetGo } from './grid.js';
+import { resolveFollowUp, waitOnExternal, stopWaiting } from './waiting.js';
+import { answerLetGo, placeOnGrid, quadrantOf, QUADRANTS } from './grid.js';
+import { newProject, activeProjects } from './projects.js';
+import { createCelebrator } from './celebrate/index.js';
+import celebrations from './celebrate/anims/index.js';
 import { contextList } from './contexts.js';
 import * as capture from './capture.js';
 import * as ink from './ink.js';
@@ -29,6 +33,7 @@ let store;
 let msAuth = null;
 let reminders = null; // { set, clear, connect, hasToken }
 let theme;
+const celebrator = createCelebrator({ anims: celebrations });
 let library = null; // OneDrive music
 let player = null;
 // Music view state: the folder path being browsed and its listing.
@@ -214,7 +219,7 @@ function render() {
     const all = items();
     const view = {
       today: () => taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()) }),
-      inbox: () => views.comingSoon('Inbox'),
+      inbox: () => views.inbox(all, store.allExtracted()),
       tasks: () => views.comingSoon('Tasks'),
       ideas: () => views.comingSoon('Ideas'),
       notes: () => views.notes(all),
@@ -527,6 +532,165 @@ function editPage(id) {
   });
 }
 
+// ---------- processing the inbox ----------
+
+// One round through the inbox: the ideas as they were when it started, from
+// the one tapped. step: 'idea' | 'task' (its details) | 'end'.
+let processing = null; // { queue, index, step, draft, showProjects }
+
+function startProcessing(fromId) {
+  const list = ideas.inboxIdeas(items());
+  if (!list.length) { processing = null; sheet.close(); render(); return; }
+  const at = Math.max(0, list.findIndex((i) => i.id === fromId));
+  const queue = [...list.slice(at), ...list.slice(0, at)].map((i) => i.id);
+  processing = { queue, index: 0, step: 'idea', draft: null, showProjects: false };
+  showProcessing({ top: true });
+}
+
+const isInInbox = (id) => store.get(id)?.kind === 'idea' && store.get(id).status === 'inbox';
+
+function currentIdea() {
+  if (!processing) return null;
+  const { queue } = processing;
+  // Ideas sorted on another device since the round started are passed over.
+  while (processing.index < queue.length && !isInInbox(queue[processing.index])) processing.index += 1;
+  return processing.index < queue.length ? store.get(queue[processing.index]) : null;
+}
+
+// Paints the full-screen sheet in place, so taps on chips don't replay its entrance.
+function paintProcessing(html, top) {
+  const shown = overlay.querySelector('.sheet > .process')?.parentElement;
+  const body = shown ?? sheet.open(html, () => { processing = null; });
+  if (shown) body.innerHTML = html;
+  if (shown) resolveMedia(body);
+  if (top) body.scrollTop = 0;
+  if (processing?.step === 'task') {
+    capture.wireReminderChips(body);
+    body.querySelector('form').addEventListener('submit', (event) => event.preventDefault());
+  }
+}
+
+function showProcessing({ top = false } = {}) {
+  if (!processing) return;
+  const idea = currentIdea();
+  if (!idea) {
+    processing.step = 'end';
+    paintProcessing(processViews.inboxDone(ideas.inboxIdeas(items()).length), true);
+    return;
+  }
+  const extracted = store.extracted(idea.id);
+  const shared = {
+    contexts: contextList(settings()),
+    projects: activeProjects(items()),
+    extracted,
+    showProjects: processing.showProjects,
+  };
+  paintProcessing(processing.step === 'task'
+    ? processViews.taskDetailsSheet(idea, { ...shared, draft: processing.draft, now: new Date() })
+    : processViews.processScreen(idea, {
+      ...shared,
+      position: processing.index + 1,
+      total: processing.queue.length,
+      suggested: extracted?.suggestedContexts ?? [],
+    }), top);
+}
+
+// The task form's typed values, kept in the draft before each repaint.
+function readTaskForm() {
+  const form = overlay.querySelector('form.process-task');
+  if (!form || !processing?.draft) return;
+  processing.draft.text = form.text.value;
+  processing.draft.firstStep = form.firstStep.value;
+  processing.draft.remindAt = form.remindAt.value ? new Date(form.remindAt.value).toISOString() : null;
+}
+
+// A chip tap: on the task step it changes the draft; on the idea it is saved at once.
+function changeProcessing(onDraft, onIdea) {
+  if (!processing) return;
+  if (processing.step === 'task') {
+    readTaskForm();
+    onDraft(processing.draft);
+  } else if (onIdea) {
+    const idea = currentIdea();
+    if (!idea) return;
+    save(onIdea(idea, new Date()));
+  }
+  showProcessing();
+}
+
+// Shows the next idea at once; the celebration plays over the old card's spot.
+function advance(celebrate) {
+  const rect = overlay.querySelector('.process-card, .process-task')?.getBoundingClientRect();
+  processing.index += 1;
+  processing.step = 'idea';
+  processing.draft = null;
+  processing.showProjects = false;
+  const finished = !currentIdea();
+  if (finished && !ideas.inboxIdeas(items()).length) celebrator.finale();
+  else if (celebrate && rect) celebrator.small(rect);
+  showProcessing({ top: true });
+}
+
+function decide(choice) {
+  const idea = currentIdea();
+  if (!idea) return;
+  const now = new Date();
+  const extracted = store.extracted(idea.id);
+  if (choice === 'task') {
+    processing.step = 'task';
+    processing.draft = processViews.taskDraft(idea, extracted);
+    processing.showProjects = false;
+    showProcessing({ top: true });
+    return;
+  }
+  if (choice === 'skip') { advance(false); return; }
+  if (choice === 'keep') save(ideas.keepIdea(idea, now));
+  if (choice === 'bin') save(ideas.binIdea(idea, now));
+  if (choice === 'project') {
+    const project = newProject({ name: idea.text || extracted?.linkTitle || 'New project' }, now, crypto.randomUUID());
+    save(project);
+    save(ideas.editIdea(ideas.keepIdea(idea, now), { projectId: project.id }, now));
+    toast('Project started');
+  }
+  if (choice === 'inspire') {
+    const page = model.newPage({ title: idea.text || extracted?.linkTitle || '', body: '' }, now, crypto.randomUUID());
+    save({ ...page, sourceIdeaId: idea.id, ...(idea.media ? { media: idea.media } : {}) });
+    save(ideas.keepIdea(idea, now));
+  }
+  advance(true);
+}
+
+function saveTaskFromIdea() {
+  readTaskForm();
+  const idea = currentIdea();
+  const draft = processing?.draft;
+  if (!idea || !draft?.timeframe) return;
+  const text = draft.text.trim();
+  if (!text) {
+    overlay.querySelector('form.process-task input[name="text"]')?.focus();
+    toast('Give the task a few words');
+    return;
+  }
+  const now = new Date();
+  let task = tasks.newTask({
+    text, firstStep: draft.firstStep.trim(), timeframe: draft.timeframe, sourceIdeaId: idea.id,
+    projectId: draft.projectId, contexts: draft.contexts, remindAt: draft.remindAt,
+  }, now, crypto.randomUUID());
+  if (draft.important != null && draft.urgentByHand) {
+    task = placeOnGrid(task, QUADRANTS.find((q) => q.important === draft.important && q.urgent === draft.urgent).id, now);
+  } else if (draft.important != null) {
+    task = tasks.setImportant(task, draft.important, now);
+  } else if (draft.urgentByHand) {
+    task = tasks.setUrgent(task, draft.urgent, now);
+  }
+  if (draft.waitingWhat) task = waitOnExternal(task, draft.waitingWhat, now);
+  // The task carries the wait from here, so the kept idea doesn't nudge as well.
+  const kept = ideas.keepIdea(idea, now);
+  save(kept.waitingOn?.type === 'external' ? stopWaiting(kept, now) : kept);
+  saveTask(task, null);
+  advance(true);
+}
+
 const actions = {
   nav(el) {
     state.view = el.dataset.view;
@@ -598,11 +762,59 @@ const actions = {
     saveTask(tasks.completeTask(item, new Date()), item);
     if ('close' in el.dataset) sheet.close();
   },
-  sort(el) {
-    const item = store.get(el.dataset.id);
-    save(model.sortItem(item, el.dataset.choice, new Date()));
-    toast({ task: 'Added to Later', note: 'Kept as a note', inspiration: 'Added to Inspiration', link: 'Saved to Links', discard: 'Discarded' }[el.dataset.choice]);
+  'process-start'(el) { startProcessing(el.dataset.id); },
+  'process-close'() { processing = null; sheet.close(); },
+  'process-choice'(el) { decide(el.dataset.choice); },
+  'process-back'() {
+    if (!processing) return;
+    processing.step = 'idea'; processing.draft = null; processing.showProjects = false;
+    showProcessing({ top: true });
   },
+  'process-ctx'(el) {
+    const toggle = (list) => (list.includes(el.dataset.id) ? list.filter((c) => c !== el.dataset.id) : [...list, el.dataset.id]);
+    changeProcessing(
+      (draft) => { draft.contexts = toggle(draft.contexts); },
+      (idea, now) => ideas.editIdea(idea, { contexts: toggle(idea.contexts ?? []) }, now),
+    );
+  },
+  'process-grid'(el) {
+    const q = el.dataset.quadrant;
+    changeProcessing(
+      (draft) => {
+        const square = QUADRANTS.find((x) => x.id === q);
+        const same = draft.important === square.important && processViews.draftUrgent(draft) === square.urgent;
+        Object.assign(draft, same
+          ? { important: null, urgent: null, urgentByHand: false }
+          : { important: square.important, urgent: square.urgent, urgentByHand: true });
+      },
+      (idea, now) => placeOnGrid(idea, quadrantOf(idea) === q ? null : q, now),
+    );
+  },
+  'process-urgent'() {
+    changeProcessing((draft) => { draft.urgent = !processViews.draftUrgent(draft); draft.urgentByHand = true; });
+  },
+  'process-when'(el) { changeProcessing((draft) => { draft.timeframe = el.dataset.timeframe; }); },
+  'process-projects'() { if (!processing) return; processing.showProjects = !processing.showProjects; showProcessing(); },
+  'process-project'(el) {
+    const pick = (current) => (current === el.dataset.id ? null : el.dataset.id);
+    if (processing) processing.showProjects = false;
+    changeProcessing(
+      (draft) => { draft.projectId = pick(draft.projectId); },
+      (idea, now) => ideas.editIdea(idea, { projectId: pick(idea.projectId) }, now),
+    );
+  },
+  'process-wait'() {
+    if (!processing) return;
+    const what = processing.step === 'task' ? processing.draft.waitingWhat : currentIdea()?.waitingOn?.what;
+    // eslint-disable-next-line no-alert
+    const answer = what ? '' : window.prompt('Waiting on what?', '')?.trim();
+    if (!what && !answer) return;
+    changeProcessing(
+      (draft) => { draft.waitingWhat = answer; },
+      (idea, now) => (answer ? waitOnExternal(idea, answer, now) : stopWaiting(idea, now)),
+    );
+  },
+  'task-save'() { saveTaskFromIdea(); },
   'still-want'(el, event) {
     const item = store.get(el.dataset.id);
     if (!item) return;

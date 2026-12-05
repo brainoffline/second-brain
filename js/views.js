@@ -1,7 +1,8 @@
 // HTML builders. Pure: state in, markup out. Events are wired in main.js
 // through data-action attributes.
 
-import { localDay, inspirationPages, linkList, domainOf, isJustUrl } from './model.js';
+import { localDay, inspirationPages, linkList, domainOf } from './model.js';
+import { inboxIdeas, ideaKindLabel } from './ideas.js';
 import { renderPage } from './page.js';
 import { pageArt, artFor } from './page-art.js';
 
@@ -78,23 +79,34 @@ export function captureBar() {
   </nav>`;
 }
 
-export function inbox(items) {
-  const list = items.filter((i) => i.kind === 'inbox').sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-  if (!list.length) return `<section><h2>Inbox</h2><p class="empty">All sorted. New captures land here.</p></section>`;
-  return `<section><h2>Inbox</h2><ul class="list">${list.map((item) => `
-    <li class="row inbox-row" data-id="${esc(item.id)}">
-      <div class="row-main static">
-        ${item.text ? `<span class="row-title">${esc(item.text)}</span>` : ''}
-        ${mediaHtml(item)}
-      </div>
-      <div class="actions">
-        <button class="btn btn-strong" data-action="sort" data-choice="task" data-id="${esc(item.id)}">Task</button>
-        <button class="btn" data-action="sort" data-choice="note" data-id="${esc(item.id)}">Note</button>
-        <button class="btn" data-action="sort" data-choice="inspiration" data-id="${esc(item.id)}">Inspire</button>
-        ${!item.media && isJustUrl(item.text) ? `<button class="btn" data-action="sort" data-choice="link" data-id="${esc(item.id)}">Link</button>` : ''}
-        <button class="btn btn-quiet" data-action="sort" data-choice="discard" data-id="${esc(item.id)}">Discard</button>
-      </div>
-    </li>`).join('')}</ul></section>`;
+// The words to show for an idea: its own text, else what the Mac job read from it.
+export const ideaText = (idea, extracted) =>
+  idea.text || extracted?.transcript || extracted?.linkTitle || extracted?.description || idea.url || '';
+
+const KIND_EMOJI = { Link: '🔗', Photo: '📷', 'Voice note': '🎙️', Drawing: '🎨', Idea: '💡' };
+
+// extracted: Map id -> extracted record (store.allExtracted()).
+export function inbox(items, extracted) {
+  const list = inboxIdeas(items);
+  if (!list.length) {
+    return `<section class="inbox-zero-note"><h2>Inbox</h2><p class="empty"><b>Inbox zero 🎉</b> Nothing waiting. New captures land here.</p></section>`;
+  }
+  const n = list.length;
+  return `<section class="inbox-head">
+    <h2>Inbox</h2>
+    <p class="inbox-count">${n} idea${n === 1 ? '' : 's'} to process</p>
+    <button class="start" data-action="process-start">Start <span aria-hidden="true">→</span></button>
+  </section>
+  <ul class="list inbox-list">${list.map((idea) => {
+    const kind = ideaKindLabel(idea);
+    const words = ideaText(idea, extracted?.get(idea.id));
+    return `
+    <li><button class="row inbox-idea" data-action="process-start" data-id="${esc(idea.id)}">
+      <span class="kind-badge" aria-hidden="true">${KIND_EMOJI[kind]}</span>
+      <span class="row-main"><span class="row-title">${esc(words) || `<span class="muted">${kind}</span>`}</span>
+      <span class="row-sub">${kind}</span></span>
+    </button></li>`;
+  }).join('')}</ul>`;
 }
 
 export function notes(items) {
@@ -110,7 +122,7 @@ export function notes(items) {
     </li>`).join('')}</ul></section>`;
 }
 
-// Inbox, Tasks and Ideas get their own screens in later tasks.
+// Tasks and Ideas get their own screens in later tasks.
 export function comingSoon(title) {
   return `<section><h2>${esc(title)}</h2><p class="empty">Coming soon</p></section>`;
 }
