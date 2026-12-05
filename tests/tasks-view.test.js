@@ -56,11 +56,35 @@ test('the context filter applies to the Waiting group too', () => {
   assert.doesNotMatch(tasksScreen([w], now, { ...ctx, context: 'phone' }), /data-id="w"/);
 });
 
-test('Grid mode shows Coming soon instead of the groups', () => {
-  const html = tasksScreen([mk('a', 'today')], now, { ...ctx, mode: 'grid' });
-  assert.match(html, /Coming soon/);
+test('Grid mode shows four labelled squares with chips and a tray, not the groups', () => {
+  const placed = placeOnGrid(mk('p', 'today'), 'do', now);
+  const idea = placeOnGrid(keepIdea(newIdea({ text: 'an idea' }, now, 'i1'), now), 'plan', now);
+  const html = tasksScreen([placed, mk('loose', 'week'), idea], now, { ...ctx, mode: 'grid' });
+  assert.doesNotMatch(html, /Coming soon/);
   assert.match(html, /data-mode="grid"[^>]*aria-pressed="true"/);
-  assert.doesNotMatch(html, /data-id="a"/);
+  for (const q of ['do', 'plan', 'quick', 'drop']) assert.match(html, new RegExp(`data-quadrant="${q}"`));
+  assert.match(html, /🔥<\/span> Do now/);
+  assert.match(html, /🍂<\/span> Let it go/);
+  const square = (id) => html.match(new RegExp(`<section class="gsquare"[^>]*data-quadrant="${id}"[\\s\\S]*?</section>`))[0];
+  assert.match(square('do'), /data-id="p"/);
+  assert.match(square('plan'), /data-id="i1"/);
+  assert.match(square('plan'), /💡/);
+  const tray = html.match(/<section class="gtray"[\s\S]*?<\/section>/)[0];
+  assert.match(tray, /data-id="loose"/);
+  assert.match(html, /data-action="task-open" data-id="p"/);
+  assert.match(html, /data-action="grid-move" data-id="p"/);
+});
+
+test('Grid applies the context filter and shows a let-go card for an old 🍂 item', () => {
+  const a = placeOnGrid(mk('a', 'today', { contexts: ['phone'] }), 'do', now);
+  const b = placeOnGrid(mk('b', 'today', { contexts: ['home'] }), 'do', now);
+  const html = tasksScreen([a, b], now, { ...ctx, mode: 'grid', context: 'phone' });
+  assert.match(html, /data-id="a"/);
+  assert.doesNotMatch(html, /data-id="b"/);
+  const old = { ...placeOnGrid(mk('old', 'today'), 'drop', now), letGoSince: new Date(2026, 10, 1).toISOString() };
+  const withCard = tasksScreen([old], now, { ...ctx, mode: 'grid' });
+  assert.match(withCard, /class="card let-go"/);
+  assert.match(withCard, /data-action="let-go" data-choice="drop"/);
 });
 
 test('Tasks shows one still-want card at the top and says so when there are no tasks', () => {

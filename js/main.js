@@ -6,6 +6,7 @@ import { createLocalBackend } from './backends/local.js';
 import { dailyTheme } from './art.js';
 import * as views from './views.js';
 import * as taskViews from './views/tasks.js';
+import { dropTarget, moved } from './views/grid-drag.js';
 import * as processViews from './views/process.js';
 import * as tasks from './tasks.js';
 import * as ideas from './ideas.js';
@@ -232,7 +233,7 @@ function render() {
     const view = {
       today: () => taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()) }),
       inbox: () => views.inbox(all, store.allExtracted()),
-      tasks: () => taskViews.tasksScreen(all, now, { context: state.tasksContext, contexts: contextList(settings()), mode: state.tasksMode }),
+      tasks: () => taskViews.tasksScreen(all, now, { context: state.tasksContext, contexts: contextList(settings()), mode: state.tasksMode, extracted: store.allExtracted() }),
       ideas: () => views.comingSoon('Ideas'),
       notes: () => views.notes(all),
       inspire: () => views.inspire(all),
@@ -893,6 +894,19 @@ const actions = {
   'task-open'(el) { openTaskSheet(el.dataset.id); },
   'tasks-context'(el) { state.tasksContext = el.dataset.context || null; render(); },
   'tasks-mode'(el) { state.tasksMode = el.dataset.mode; render(); },
+  'idea-open'() { toast('Ideas open here soon'); },
+  'grid-move'(el) {
+    const item = store.get(el.dataset.id);
+    if (!item) return;
+    gridMoving = item.id;
+    sheet.open(taskViews.gridPicker(item), () => { gridMoving = null; });
+  },
+  'grid-pick'(el) {
+    const id = gridMoving;
+    sheet.close();
+    gridMoving = null;
+    if (id) placeFromGrid(id, el.dataset.quadrant || null);
+  },
   'sheet-when'(el) { changeTask((task, now) => tasks.setTimeframe(task, el.dataset.timeframe, now)); },
   'sheet-urgent'() { changeTask((task, now) => tasks.setUrgent(task, !task.urgent, now)); },
   'sheet-grid'(el) {
@@ -1066,6 +1080,81 @@ const actions = {
     }
   },
 };
+
+// ---------- grid: placing and dragging ----------
+
+let gridMoving = null;
+
+// quadrantId null takes the item off the grid (the tray).
+function placeFromGrid(id, quadrantId) {
+  const item = store.get(id);
+  if (!item) return;
+  const next = placeOnGrid(item, quadrantId, new Date());
+  if (next.kind === 'task') saveTask(next, item);
+  else save(next);
+}
+
+// Pointer Events: mouse, touch and pen. Chips carry touch-action: none so the
+// page does not scroll under a drag. A press that never moves is a plain tap.
+let drag = null;
+let swallowClick = false;
+
+function dragRects() {
+  const rects = {};
+  app.querySelectorAll('.gsquare, .gtray').forEach((el) => { rects[el.dataset.quadrant] = el.getBoundingClientRect(); });
+  return rects;
+}
+
+function endDrag() {
+  drag?.ghost?.remove();
+  app.querySelectorAll('.drop-over').forEach((el) => el.classList.remove('drop-over'));
+  drag = null;
+}
+
+app.addEventListener('pointerdown', (event) => {
+  const chip = event.target.closest('.gchip-main');
+  if (!chip || drag || (event.pointerType === 'mouse' && event.button !== 0)) return;
+  drag = { id: chip.dataset.chip, pointerId: event.pointerId, from: { x: event.clientX, y: event.clientY }, ghost: null, chip };
+});
+
+document.addEventListener('pointermove', (event) => {
+  if (!drag || event.pointerId !== drag.pointerId) return;
+  const point = { x: event.clientX, y: event.clientY };
+  if (!drag.ghost) {
+    if (!moved(drag.from, point)) return;
+    drag.ghost = document.createElement('div');
+    drag.ghost.className = 'gchip-ghost';
+    drag.ghost.textContent = drag.chip.textContent;
+    document.body.append(drag.ghost);
+    drag.chip.closest('.gchip').classList.add('dragging');
+  }
+  event.preventDefault();
+  drag.ghost.style.transform = `translate(${point.x}px, ${point.y}px) translate(-50%, -50%)`;
+  const over = dropTarget(point, dragRects());
+  app.querySelectorAll('.gsquare, .gtray').forEach((el) => el.classList.toggle('drop-over', el.dataset.quadrant === over));
+});
+
+document.addEventListener('pointerup', (event) => {
+  if (!drag || event.pointerId !== drag.pointerId) return;
+  const { id, ghost } = drag;
+  const over = ghost ? dropTarget({ x: event.clientX, y: event.clientY }, dragRects()) : null;
+  endDrag();
+  if (!ghost) return;
+  swallowClick = true;
+  setTimeout(() => { swallowClick = false; }, 60);
+  if (over) placeFromGrid(id, over === 'tray' ? null : over);
+  else render();
+});
+
+document.addEventListener('pointercancel', (event) => {
+  if (drag && event.pointerId === drag.pointerId) { endDrag(); render(); }
+});
+
+document.addEventListener('click', (event) => {
+  if (!swallowClick) return;
+  event.stopPropagation();
+  event.preventDefault();
+}, true);
 
 // Searching links updates only the results, so the search box keeps focus.
 app.addEventListener('input', (event) => {

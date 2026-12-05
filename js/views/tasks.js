@@ -5,7 +5,7 @@
 import { esc, ICONS, mediaHtml, itemTitle, whenLabel, reminderPicker, ideaText } from '../views.js';
 import { todayTasks, tasksByTimeframe, expiredTasks, openTasks, taskSourceIdea, TIMEFRAMES, TIMEFRAME_LABEL } from '../tasks.js';
 import { followUpsDue, waitingLabel, isWaiting } from '../waiting.js';
-import { letGoNudges, quadrantOf } from '../grid.js';
+import { letGoNudges, quadrantOf, gridItems, QUADRANTS } from '../grid.js';
 import { contextById } from '../contexts.js';
 import { ideaKindLabel } from '../ideas.js';
 import { ideaMedia, contextChips, gridHtml, projectChips, waitChip, whenChips, urgencyChip } from './task-fields.js';
@@ -148,13 +148,67 @@ function group(label, list, items, now, contexts) {
   </section>`;
 }
 
-// opts: { context, contexts, mode: 'list' | 'grid' }
-export function tasksScreen(items, now, { context = null, contexts = [], mode = 'list' } = {}) {
+// ---------- grid ----------
+
+const truncate = (text, n = 60) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
+
+// A chip is a task (opens its sheet) or an idea (a 💡 marker; ideas have no sheet yet).
+// The ⋯ button is the keyboard and no-drag way to move it.
+function gridChip(item, extracted) {
+  const id = esc(item.id);
+  const isTask = item.kind === 'task';
+  const label = isTask ? item.text : ideaText(item, extracted?.get(item.id)) || 'Untitled idea';
+  return `
+  <div class="gchip${isTask ? '' : ' idea'}" data-id="${id}">
+    <button type="button" class="gchip-main" data-action="${isTask ? 'task-open' : 'idea-open'}" data-id="${id}" data-chip="${id}">${isTask ? '' : '<span class="gkind" aria-label="Idea">💡</span> '}${esc(truncate(label))}</button>
+    <button type="button" class="gchip-move" data-action="grid-move" data-id="${id}" aria-label="Move ${esc(truncate(label, 30))}">⋯</button>
+  </div>`;
+}
+
+// The four squares in a 2x2 (urgent column left), then the tray for unplaced items.
+// opts: { context, extracted }
+export function gridScreen(items, now, { context = null, extracted = null } = {}) {
+  const placed = gridItems(items, { context });
+  const nudge = letGoNudges(items, now)[0];
+  const chips = (list) => list.map((i) => gridChip(i, extracted)).join('');
+  return `
+  ${nudge ? letGoCard(nudge) : ''}
+  <div class="grid2">
+    ${QUADRANTS.map((q) => `
+    <section class="gsquare" data-quadrant="${q.id}" aria-label="${esc(q.label)}">
+      <h2 class="gsquare-title"><span aria-hidden="true">${q.emoji}</span> ${esc(q.label)}</h2>
+      <div class="gchips">${chips(placed[q.id])}</div>
+    </section>`).join('')}
+  </div>
+  <section class="gtray" data-quadrant="tray" aria-label="Not placed yet">
+    <h2 class="gsquare-title">Not placed yet</h2>
+    <div class="gchips">${chips(placed.tray) || '<span class="muted">Nothing waiting to be placed</span>'}</div>
+  </section>
+  <p class="grid-hint muted">Drag a chip to a square, or tap ⋯ to move it.</p>`;
+}
+
+// The ⋯ picker: the four squares, plus taking the item off the grid.
+export function gridPicker(item) {
+  const here = item.important == null ? null : quadrantOf(item);
+  return `
+  <div class="sheet-body grid-picker">
+    <div class="card-label">Move to</div>
+    <div class="mini-grid" role="group" aria-label="Important and urgent">${QUADRANTS.map((q) =>
+      `<button type="button" class="sq${here === q.id ? ' on' : ''}" data-action="grid-pick" data-quadrant="${q.id}" aria-pressed="${here === q.id}"><span aria-hidden="true">${q.emoji}</span> ${esc(q.label)}</button>`).join('')}</div>
+    <div class="actions">
+      <button type="button" class="btn" data-action="grid-pick" data-quadrant="">Not placed</button>
+      <button type="button" class="btn btn-quiet" data-action="close">Cancel</button>
+    </div>
+  </div>`;
+}
+
+// opts: { context, contexts, mode: 'list' | 'grid', extracted }
+export function tasksScreen(items, now, { context = null, contexts = [], mode = 'list', extracted = null } = {}) {
   const top = `
   <div class="projects-strip" data-slot="projects"></div>
   ${contextFilter(context, contexts)}
   ${modeSwitch(mode)}`;
-  if (mode === 'grid') return `${top}<p class="empty">Coming soon</p>`;
+  if (mode === 'grid') return `${top}${gridScreen(items, now, { context, extracted })}`;
   const waiting = openTasks(items).filter((t) => isWaiting(t, items) && (!context || (t.contexts ?? []).includes(context)));
   const groups = tasksByTimeframe(items, now, { context });
   const body = [

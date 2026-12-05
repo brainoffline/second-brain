@@ -629,6 +629,26 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 .tf-group h2 { display: flex; align-items: center; gap: 6px; }
 .count { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--line); color: var(--text); font-size: 12px; display: inline-grid; place-items: center; }
 
+/* grid */
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gsquare, .gtray { background: var(--surface); border: 2px solid var(--line); border-radius: var(--radius); padding: 8px; min-width: 0; }
+.gsquare { min-height: 150px; max-height: 45vh; overflow-y: auto; }
+.gsquare[data-quadrant="do"] { border-color: var(--a1); }
+.gsquare[data-quadrant="plan"] { border-color: var(--a2); }
+.gsquare[data-quadrant="quick"] { border-color: var(--a3); }
+.gsquare.drop-over, .gtray.drop-over { border-color: var(--day-ink); background: var(--day-bg); }
+.gsquare-title { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--text); }
+.gchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.gchip { display: inline-flex; max-width: 100%; align-items: stretch; border: 1px solid var(--line); border-radius: 16px; background: var(--page); touch-action: none; user-select: none; -webkit-user-select: none; }
+.gchip.dragging { opacity: 0.35; }
+.gchip-main { min-height: 36px; padding: 0 4px 0 12px; font-size: 14px; text-align: left; overflow-wrap: anywhere; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.gchip-move { min-width: 32px; min-height: 36px; padding: 0 8px 0 2px; color: var(--muted); font-weight: 700; }
+.gchip.idea { border-style: dashed; }
+.gkind { font-size: 12px; }
+.gchip-ghost { position: fixed; left: 0; top: 0; z-index: 100; max-width: 60vw; padding: 8px 14px; border-radius: 999px; background: var(--day-bg); color: var(--day-ink); font-size: 14px; font-weight: 600; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); pointer-events: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grid-hint { margin: 0; font-size: 13px; }
+.grid-picker .mini-grid { margin: 8px 0; }
+
 /* task sheet */
 .task-sheet .process-extras .chip { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
 .muted-from { background: var(--line); color: var(--muted); }
