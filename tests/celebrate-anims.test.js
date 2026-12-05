@@ -34,3 +34,13 @@ test('celebrations 1-11 are registered', () => {
     'rocket', 'flower', 'tree', 'bubbles', 'butterfly'];
   for (const id of want) assert.ok(anims.some((a) => a.id === id), id);
 });
+
+test('celebrations 12-22 are registered and common', () => {
+  const want = ['shooting-star', 'rainbow', 'pinball', 'bowling', 'golf', 'dominoes',
+    'stamp', 'origami', 'popcorn', 'paint', 'dandelion'];
+  for (const id of want) {
+    const a = anims.find((x) => x.id === id);
+    assert.ok(a, id);
+    assert.ok(!a.rare, `${id} is not rare`);
+  }
+});
