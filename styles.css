@@ -324,6 +324,69 @@ input[type="text"], input:not([type]), input[type="datetime-local"] {
 }
 .ink-hint.show { opacity: 1; }
 
+/* ---------- picture viewer (full screen, over any sheet) ---------- */
+
+.media-view { display: block; width: 100%; cursor: zoom-in; }
+.media-wrap { position: relative; }
+.media-zoom {
+  position: absolute; left: 8px; bottom: 8px; width: 44px; height: 44px; border-radius: 999px;
+  display: grid; place-items: center; font-size: 20px; line-height: 1;
+  background: rgba(28, 27, 34, 0.78); color: #fff;
+}
+button.ins-banner { display: block; width: 100%; text-align: inherit; cursor: zoom-in; }
+
+.viewer {
+  position: fixed; inset: 0; z-index: 15; display: flex; flex-direction: column;
+  background: #0d0c10; color: #f3f1ee;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  animation: viewer-in 0.15s ease-out;
+}
+@keyframes viewer-in { from { opacity: 0; } }
+.viewer-top, .viewer-bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; flex: none; }
+.viewer-top { justify-content: space-between; }
+.viewer-status { flex: 1; min-width: 0; text-align: center; font-size: 14px; color: #b1adba; }
+.viewer-btn {
+  min-width: 48px; min-height: 48px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  color: #f3f1ee; font-weight: 600;
+}
+.viewer-btn:hover { background: rgba(255, 255, 255, 0.1); }
+.viewer-btn:disabled { opacity: 0.35; cursor: default; }
+.viewer-wide { padding: 0 16px; }
+.viewer-save { flex: none; }
+.viewer-save:disabled { opacity: 0.4; cursor: default; }
+.viewer .btn-quiet { color: #f3f1ee; }
+.viewer :focus-visible { outline-color: #f3f1ee; }
+.viewer-bar { justify-content: center; }
+.viewer-tools { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; max-width: 420px; }
+.viewer-pill { flex: 1; }
+.viewer-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+.viewer-pan { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; transform-origin: 50% 50%; }
+.viewer-img { display: block; flex: none; max-width: none; background: #ffffff; -webkit-user-drag: none; }
+.viewer-img[hidden] { display: none; }
+.viewer-crop { position: absolute; }
+.crop-shade { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.crop-hole { position: absolute; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.58); }
+.crop-box {
+  position: absolute; border: 2px solid #fff; cursor: move; touch-action: none;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.35)), linear-gradient(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.35)),
+    linear-gradient(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.35)), linear-gradient(rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.35));
+  background-size: 1px 100%, 1px 100%, 100% 1px, 100% 1px;
+  background-position: 33.33% 0, 66.67% 0, 0 33.33%, 0 66.67%;
+  background-repeat: no-repeat;
+}
+.crop-box:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+/* 44px touch target, a 22px white corner inside it */
+.crop-h { position: absolute; width: 44px; height: 44px; }
+.crop-h::after { content: ""; position: absolute; width: 22px; height: 22px; border: 0 solid #fff; }
+.crop-h[data-h="nw"] { left: -22px; top: -22px; cursor: nwse-resize; }
+.crop-h[data-h="ne"] { right: -22px; top: -22px; cursor: nesw-resize; }
+.crop-h[data-h="sw"] { left: -22px; bottom: -22px; cursor: nesw-resize; }
+.crop-h[data-h="se"] { right: -22px; bottom: -22px; cursor: nwse-resize; }
+.crop-h[data-h="nw"]::after { left: 18px; top: 18px; border-width: 4px 0 0 4px; }
+.crop-h[data-h="ne"]::after { right: 18px; top: 18px; border-width: 4px 4px 0 0; }
+.crop-h[data-h="sw"]::after { left: 18px; bottom: 18px; border-width: 0 0 4px 4px; }
+.crop-h[data-h="se"]::after { right: 18px; bottom: 18px; border-width: 0 4px 4px 0; }
+
 /* ---------- inspiration ---------- */
 
 

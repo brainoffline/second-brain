@@ -1,13 +1,16 @@
 // Task and idea field pieces shared by processing and the task sheet.
 // Each takes an action prefix: 'process' gives data-action="process-ctx" and so on.
 
-import { esc, mediaHtml } from '../views.js';
+import { esc, mediaHtml, viewButton } from '../views.js';
 import { TIMEFRAMES, TIMEFRAME_LABEL } from '../tasks.js';
 import { QUADRANTS } from '../grid.js';
 
 // A drawing shows as a plain picture: editing it would leave the screen it is on.
+// The ⤢ viewer opens over the screen, so it is offered.
 export function ideaMedia(idea) {
-  if (idea.media?.type === 'drawing') return `<img class="media" alt="Drawing" data-media="${esc(idea.media.file)}">`;
+  if (idea.media?.type === 'drawing') {
+    return `<div class="media-wrap"><img class="media" alt="Drawing" data-media="${esc(idea.media.file)}">${viewButton(esc(idea.id))}</div>`;
+  }
   return mediaHtml(idea);
 }
 

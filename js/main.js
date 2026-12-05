@@ -26,6 +26,8 @@ import { seedPages } from './inspiration-seed.js';
 import { migrateItems, settingsNeedsContexts } from './migrate.js';
 import { createMusicLibrary } from './music.js';
 import { createPlayer, PLAYER_ICONS } from './player.js';
+import { openViewer } from './views/viewer.js';
+import { withMediaFile } from './image-edit.js';
 
 const SETTINGS_ID = 'settings';
 const app = document.getElementById('app');
@@ -103,14 +105,19 @@ function burst(x, y) {
 }
 
 const mediaUrls = new Map();
+// A displayable address for a stored file: a blob: URL from this device, or OneDrive's.
+async function mediaSrc(file) {
+  if (!mediaUrls.has(file)) {
+    mediaUrls.set(file, await store.mediaUrl(file, (blob) => URL.createObjectURL(blob)));
+  }
+  return mediaUrls.get(file);
+}
 function resolveMedia(root) {
   root.querySelectorAll('[data-media]').forEach(async (el) => {
     const file = el.dataset.media;
     try {
-      if (!mediaUrls.has(file)) {
-        mediaUrls.set(file, await store.mediaUrl(file, (blob) => URL.createObjectURL(blob)));
-      }
-      if (mediaUrls.get(file)) el.src = mediaUrls.get(file);
+      const src = await mediaSrc(file);
+      if (src) el.src = src;
     } catch {
       mediaUrls.delete(file);
     }
@@ -417,6 +424,47 @@ async function editDrawing(id) {
   if (next.kind === 'task') saveTask(next, latest);
   else save(next);
   toast('Drawing saved');
+}
+
+// ---------- picture viewer ----------
+
+// Full screen over whatever is open. Photos can be turned and cropped; a saved
+// edit goes to a new file (like drawings) and the item points to it.
+async function viewImage(id, opener) {
+  const item = store.get(id);
+  const media = item?.media;
+  if (!media || media.type === 'audio') return;
+  let url;
+  try {
+    url = await mediaSrc(media.file);
+  } catch {
+    mediaUrls.delete(media.file);
+  }
+  if (!url) { toast('Could not open this picture. Check the connection and try again.'); return; }
+  openViewer({
+    url,
+    label: media.type === 'drawing' ? 'Drawing' : 'Photo',
+    editable: media.type === 'photo',
+    opener,
+    onError: toast,
+    loadBlob: () => mediaBlob(media.file),
+    async onSave(blob) {
+      const latest = store.get(id);
+      if (!latest?.media) throw new Error('item gone');
+      const file = `${id}-${Date.now().toString(36)}.jpg`;
+      await store.saveMedia(file, blob);
+      mediaUrls.set(file, URL.createObjectURL(blob));
+      const next = withMediaFile(latest, file, new Date());
+      if (next.kind === 'task') saveTask(next, latest);
+      else save(next);
+      // The sheet underneath shows the new picture in place.
+      overlay.querySelectorAll('[data-media]').forEach((el) => {
+        if (el.dataset.media === latest.media.file) el.dataset.media = file;
+      });
+      resolveMedia(overlay);
+      toast('Photo saved');
+    },
+  });
 }
 
 // ---------- link capture ----------
@@ -1170,6 +1218,10 @@ const actions = {
     save(ideas.binPage(page, new Date()));
     sheet.close();
     toast('Page deleted');
+  },
+  'image-view'(el, event) {
+    event.preventDefault();
+    viewImage(el.dataset.id, el);
   },
   async 'drawing-edit'(el, event) {
     event.preventDefault();

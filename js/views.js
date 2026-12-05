@@ -47,12 +47,18 @@ export function mediaHtml(item) {
   if (!item.media) return '';
   const file = esc(item.media.file);
   if (item.media.type === 'audio') return `<audio class="media" controls preload="none" data-media="${file}"></audio>`;
+  const id = esc(item.id);
   if (item.media.type === 'drawing') {
-    return `<button type="button" class="media-edit" data-action="drawing-edit" data-id="${esc(item.id)}" aria-label="Edit drawing">
-      <img class="media" alt="Drawing" data-media="${file}"><span class="media-edit-tag">Edit</span></button>`;
+    return `<div class="media-wrap"><button type="button" class="media-edit" data-action="drawing-edit" data-id="${id}" aria-label="Edit drawing">
+      <img class="media" alt="Drawing" data-media="${file}"><span class="media-edit-tag">Edit</span></button>${viewButton(id)}</div>`;
   }
-  return `<img class="media" alt="Photo" data-media="${file}">`;
+  return `<button type="button" class="media-view" data-action="image-view" data-id="${id}" aria-label="View photo full screen">
+    <img class="media" alt="Photo" data-media="${file}"></button>`;
 }
+
+// The ⤢ corner button that opens a drawing in the full-screen viewer.
+export const viewButton = (id) =>
+  `<button type="button" class="media-zoom" data-action="image-view" data-id="${id}" aria-label="View full screen" title="View full screen">⤢</button>`;
 
 export const itemTitle = (item) =>
   esc(item.text) || `<span class="muted">${{ audio: 'Voice note', photo: 'Photo', drawing: 'Drawing' }[item.media?.type] ?? 'Untitled'}</span>`;
@@ -172,8 +178,14 @@ export function pageSheet(page, items) {
       ${(() => {
         const art = artBlock(page);
         const title = esc(page.text) || 'Untitled page';
+        const inner = `<div class="art-box">${art.html}<div class="ins-words${title.length > 18 ? ' long' : ''}">${title}</div></div>`;
+        // A page's own photo opens full screen; the drawn art is decoration.
+        if (art.kind === 'photo' && page.media) {
+          return `<button type="button" class="ins-banner art-photo" data-action="image-view" data-id="${esc(page.id)}" aria-label="View photo full screen">
+          <span aria-hidden="true">${inner}</span></button>`;
+        }
         return `<div class="ins-banner art-${art.kind}" aria-hidden="true">
-          <div class="art-box">${art.html}<div class="ins-words${title.length > 18 ? ' long' : ''}">${title}</div></div>
+          ${inner}
         </div>`;
       })()}
       <h1 class="sr-only">${esc(page.text) || 'Untitled page'}</h1>
