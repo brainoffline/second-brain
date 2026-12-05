@@ -1,5 +1,5 @@
 // The four ways in: type, speak, photo, draw. Each resolves to
-// { text, blob, mediaType, remindAt, asTask } or null when cancelled, and
+// { text, blob, mediaType, remindAt, asTask, timeframe } or null when cancelled, and
 // rejects with { code: 'denied' | 'unsupported' } when the device says no.
 
 import { reminderPicker } from './views.js';

@@ -1,3 +1,5 @@
+[hidden] { display: none !important; }
+
 :root {
   --day-bg: #cecbf6;
   --day-ink: #26215c;
