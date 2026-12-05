@@ -882,7 +882,7 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 .cel-golf-hole { width: 24px; height: 9px; margin: -4px 0 0 -12px; border-radius: 50%; background: #1d3a24; opacity: 0; animation: cel-golf-show 1000ms ease both; }
 .cel-golf-pole {
   width: 3px; height: 46px; margin: -46px 0 0 -1px; background: var(--day-ink); opacity: 0; transform-origin: 50% 100%;
-  animation: cel-golf-show 1000ms ease both, cel-golf-sway 300ms 600ms ease-in-out 2 alternate both;
+  animation: cel-golf-show 1000ms ease both, cel-golf-sway 300ms 500ms ease-in-out 2 alternate both;
 }
 .cel-golf-flag {
   width: 0; height: 0; margin: -46px 0 0 2px; border-left: 20px solid #ff4d6d; border-top: 7px solid transparent;
@@ -983,7 +983,7 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 }
 .cel-paint-drip {
   width: 12px; height: 40px; margin-left: -6px; border-radius: 6px; background: var(--c); opacity: 0;
-  transform-origin: 50% 0; animation: cel-paint-drip 1000ms 250ms ease-in both;
+  transform-origin: 50% 0; animation: cel-paint-drip 800ms 250ms ease-in both;
 }
 .cel-paint-drop {
   width: var(--s); height: var(--s); margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2); border-radius: 50%;

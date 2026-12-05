@@ -7,7 +7,7 @@ export default {
   id: 'bowling',
   play(layer, rect) {
     const o = origin(rect);
-    const cx = Math.min(Math.max(o.x, 150), innerWidth - 60);
+    const cx = Math.min(Math.max(o.x, 150), Math.max(150, innerWidth - 140));
     const s = stage(layer, 1150);
     s.add('cel-bowling-ball', cx - 140, o.y);
     for (const [px, py, fx, fy, fr] of PINS) {
