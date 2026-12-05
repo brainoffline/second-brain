@@ -430,36 +430,42 @@ async function editDrawing(id) {
 
 // Full screen over whatever is open. Photos can be turned and cropped; a saved
 // edit goes to a new file (like drawings) and the item points to it.
+let viewerOpen = false; // one viewer at a time, even if a slow picture is tapped twice
+
 async function viewImage(id, opener) {
   const item = store.get(id);
   const media = item?.media;
-  if (!media || media.type === 'audio') return;
+  if (!media || media.type === 'audio' || viewerOpen) return;
+  viewerOpen = true;
   let url;
   try {
     url = await mediaSrc(media.file);
   } catch {
     mediaUrls.delete(media.file);
   }
-  if (!url) { toast('Could not open this picture. Check the connection and try again.'); return; }
+  if (!url) { viewerOpen = false; toast('Could not open this picture. Check the connection and try again.'); return; }
   openViewer({
     url,
     label: media.type === 'drawing' ? 'Drawing' : 'Photo',
     editable: media.type === 'photo',
     opener,
     onError: toast,
+    onClose: () => { viewerOpen = false; },
     loadBlob: () => mediaBlob(media.file),
     async onSave(blob) {
-      const latest = store.get(id);
-      if (!latest?.media) throw new Error('item gone');
+      // A newer picture synced in while editing is never replaced by an edit of the old one.
+      if (!withMediaFile(store.get(id), 'check', new Date(), media.file)) throw new Error('picture changed');
       const file = `${id}-${Date.now().toString(36)}.jpg`;
       await store.saveMedia(file, blob);
+      const latest = store.get(id);
+      const next = withMediaFile(latest, file, new Date(), media.file);
+      if (!next) throw new Error('picture changed');
       mediaUrls.set(file, URL.createObjectURL(blob));
-      const next = withMediaFile(latest, file, new Date());
       if (next.kind === 'task') saveTask(next, latest);
       else save(next);
       // The sheet underneath shows the new picture in place.
       overlay.querySelectorAll('[data-media]').forEach((el) => {
-        if (el.dataset.media === latest.media.file) el.dataset.media = file;
+        if (el.dataset.media === media.file) el.dataset.media = file;
       });
       resolveMedia(overlay);
       toast('Photo saved');

@@ -2,11 +2,11 @@
 // to pan. Photos also get rotate (⟲ ⟳) and crop. Nothing is saved until Save;
 // closing with changes (✕, Escape or Back) asks first.
 //
-// openViewer({ url, label, editable, loadBlob, onSave, onError, opener })
+// openViewer({ url, label, editable, loadBlob, onSave, onError, onClose, opener })
 //   loadBlob()   → the stored picture as a Blob (read on the first edit)
 //   onSave(blob) → stores the edited JPEG; throws when it could not
 
-import { rotate, outputSize, sourceRect, clampCrop, frameSize } from '../image-edit.js';
+import { rotate, outputSize, sourceRect, clampCrop, frameSize, orientationSwapped } from '../image-edit.js';
 
 const MAX_EDGE = 4096; // longest edge kept in memory and saved
 const PREVIEW_EDGE = 2560;
@@ -27,20 +27,32 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 // The picture as something drawImage takes, EXIF orientation applied and the
 // longest edge no more than MAX_EDGE, so a huge photo never sits in memory at
 // full size while it is edited.
-async function loadSource(blob) {
+// An <img> applies EXIF orientation by default.
+async function decodeAsImg(blob) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    return image;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// shown: { w, h } of the picture as the viewer's <img> shows it (EXIF applied).
+async function loadSource(blob, shown) {
   let image;
   try {
     image = await createImageBitmap(blob, { imageOrientation: 'from-image' });
-  } catch {
-    // An <img> applies EXIF orientation by default.
-    const url = URL.createObjectURL(blob);
-    try {
-      image = new Image();
-      image.src = url;
-      await image.decode();
-    } finally {
-      URL.revokeObjectURL(url);
+    // A browser may accept the option yet ignore EXIF: then the bitmap is
+    // turned against what the <img> shows, and the <img> decode is used.
+    if (orientationSwapped({ w: image.width, h: image.height }, shown)) {
+      image.close();
+      image = await decodeAsImg(blob);
     }
+  } catch {
+    image = await decodeAsImg(blob);
   }
   const w = image.naturalWidth || image.width;
   const h = image.naturalHeight || image.height;
@@ -54,6 +66,12 @@ async function loadSource(blob) {
   ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close?.();
   return { image: canvas, w: canvas.width, h: canvas.height };
+}
+
+// Lets a loaded source's memory go.
+function release(source) {
+  source.image.close?.();
+  if (source.image instanceof HTMLCanvasElement) { source.image.width = 0; source.image.height = 0; }
 }
 
 // Draws the source rect, turned, into a canvas sized by outputSize.
@@ -76,7 +94,7 @@ function render(canvas, source, edit, maxEdge) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-export function openViewer({ url, label = 'Picture', editable = false, loadBlob, onSave, onError, opener }) {
+export function openViewer({ url, label = 'Picture', editable = false, loadBlob, onSave, onError, onClose, opener }) {
   const root = document.createElement('div');
   root.className = 'viewer';
   root.setAttribute('role', 'dialog');
@@ -199,10 +217,14 @@ export function openViewer({ url, label = 'Picture', editable = false, loadBlob,
     if (source) return true;
     setBusy(true, 'Loading…');
     try {
-      source = await loadSource(await loadBlob());
+      if (!img.naturalWidth) await img.decode().catch(() => {});
+      const loaded = await loadSource(await loadBlob(), { w: img.naturalWidth, h: img.naturalHeight });
+      if (done) { release(loaded); return false; } // closed while loading
+      source = loaded;
       edit = { w: source.w, h: source.h, turns: 0, crop: null };
-      return !done;
+      return true;
     } catch {
+      if (done) return false;
       onError?.('Could not load this photo for editing. Check the connection and try again.');
       return false;
     } finally {
@@ -420,12 +442,12 @@ export function openViewer({ url, label = 'Picture', editable = false, loadBlob,
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('popstate', onPop);
     observer.disconnect();
-    source?.image.close?.();
-    if (source?.image instanceof HTMLCanvasElement) { source.image.width = 0; source.image.height = 0; }
+    if (source) release(source);
     canvas.width = 0; canvas.height = 0;
     root.remove();
     if (popHistory && history.state?.viewer) history.back();
     if (opener?.isConnected) opener.focus();
+    onClose?.();
   }
 
   function onKey(e) {

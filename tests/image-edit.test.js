@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rotate, outputSize, sourceRect, clampCrop, withMediaFile } from '../js/image-edit.js';
+import { rotate, outputSize, sourceRect, clampCrop, withMediaFile, orientationSwapped } from '../js/image-edit.js';
 
 const base = Object.freeze({ w: 400, h: 300, turns: 0, crop: null });
 
@@ -92,4 +92,18 @@ test('withMediaFile points the item at the new file and stamps updatedAt', () =>
   const next = withMediaFile(item, 'a-xyz.jpg', new Date('2026-12-05T10:00:00Z'));
   assert.deepEqual(next, { ...item, media: { type: 'photo', file: 'a-xyz.jpg' }, updatedAt: '2026-12-05T10:00:00.000Z' });
   assert.deepEqual(item, copy, 'input not mutated');
+});
+
+test('withMediaFile refuses when the picture changed underneath (expected file differs)', () => {
+  const item = { id: 'a', media: { type: 'photo', file: 'newer.jpg' }, updatedAt: '2026-01-01T00:00:00.000Z' };
+  assert.equal(withMediaFile(item, 'edit.jpg', new Date(), 'old.jpg'), null);
+  assert.equal(withMediaFile({ id: 'a' }, 'edit.jpg', new Date(), 'old.jpg'), null, 'no media');
+  assert.equal(withMediaFile(item, 'edit.jpg', new Date('2026-12-05T10:00:00Z'), 'newer.jpg').media.file, 'edit.jpg');
+});
+
+test('orientationSwapped spots a bitmap that ignored EXIF', () => {
+  assert.equal(orientationSwapped({ w: 4032, h: 3024 }, { w: 3024, h: 4032 }), true, 'portrait shown, landscape decoded');
+  assert.equal(orientationSwapped({ w: 3024, h: 4032 }, { w: 3024, h: 4032 }), false, 'same');
+  assert.equal(orientationSwapped({ w: 500, h: 500 }, { w: 500, h: 500 }), false, 'square cannot tell');
+  assert.equal(orientationSwapped({ w: 4032, h: 3024 }, { w: 0, h: 0 }), false, 'img not decoded');
 });

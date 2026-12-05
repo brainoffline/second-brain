@@ -46,7 +46,17 @@ export function clampCrop(crop, frameW, frameH, min = 32) {
   return { x, y, w, h };
 }
 
-// The item after an edited picture is saved under a new file name.
-export function withMediaFile(item, file, now) {
+// The item after an edited picture is saved under a new file name. With
+// `expected`, returns null unless the item still shows that file, so an edit
+// of an old picture never replaces a newer one synced in meanwhile.
+export function withMediaFile(item, file, now, expected) {
+  if (!item?.media || (expected !== undefined && item.media.file !== expected)) return null;
   return { ...item, media: { ...item.media, file }, updatedAt: now.toISOString() };
+}
+
+// True when a decoded bitmap is the shown picture turned a quarter: the
+// decoder ignored EXIF orientation. A square (or undecoded) picture can't tell.
+export function orientationSwapped(bitmap, shown) {
+  if (!shown.w || !shown.h || bitmap.w === bitmap.h) return false;
+  return bitmap.w === shown.h && bitmap.h === shown.w && bitmap.w !== shown.w;
 }
