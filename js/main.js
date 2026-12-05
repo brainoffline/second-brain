@@ -107,8 +107,11 @@ function settings() {
 
 function housekeeping() {
   const now = new Date();
-  // Settings first: they read the old tags before the items lose them.
-  const withContexts = settingsNeedsContexts(settings(), items(), now);
+  // Settings first: they read the old tags before the items lose them. Only a
+  // real settings item gains contexts; a device that never synced must not
+  // create one that would beat the real settings on its first sync.
+  const stored = store.get(SETTINGS_ID);
+  const withContexts = stored && settingsNeedsContexts(stored, items(), now);
   if (withContexts) save(withContexts);
   for (const migrated of migrateItems(items(), now)) save(migrated);
   for (const page of seedPages(store.all(), now, model.newPage)) save(page);

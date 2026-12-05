@@ -140,3 +140,9 @@ test('settings gain contexts once', () => {
   assert.equal(settingsNeedsContexts(next, items, now), null);
   assert.deepEqual(settingsNeedsContexts(settings, [], now).contexts, [...DEFAULT_CONTEXTS]);
 });
+
+test('settings gain tag contexts already moved onto items', () => {
+  const settings = { id: 'settings', kind: 'settings', updatedAt: then.toISOString() };
+  const items = [{ id: 'x', kind: 'idea', status: 'kept', contexts: ['money'] }, { id: 'y', kind: 'task', contexts: ['home', 'people'] }];
+  assert.deepEqual(settingsNeedsContexts(settings, items, now).contexts, [...DEFAULT_CONTEXTS, TAG_CONTEXTS.money, TAG_CONTEXTS.people]);
+});

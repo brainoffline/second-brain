@@ -54,14 +54,15 @@ export function migrateItems(items, now) {
   return out;
 }
 
-// Settings without contexts gain the defaults plus every old tag still in
-// use. Must run before migrateItems, while the old `tag` fields still exist.
+// Settings without contexts gain the defaults plus every tag context in use,
+// whether still an old `tag` or already moved onto an item's `contexts`
+// (the real settings may arrive from another device after items migrated).
 export function settingsNeedsContexts(settings, items, now = new Date()) {
   if (Array.isArray(settings.contexts)) return null;
   const contexts = DEFAULT_CONTEXTS.map((c) => ({ ...c }));
-  const used = new Set(items.map((i) => i.tag));
+  const used = new Set(items.flatMap((i) => [i.tag, ...(Array.isArray(i.contexts) ? i.contexts : [])]));
   for (const [tag, context] of Object.entries(TAG_CONTEXTS)) {
-    if (used.has(tag) && !contexts.some((c) => c.id === context.id)) contexts.push({ ...context });
+    if ((used.has(tag) || used.has(context.id)) && !contexts.some((c) => c.id === context.id)) contexts.push({ ...context });
   }
   return { ...settings, contexts, updatedAt: now.toISOString() };
 }
