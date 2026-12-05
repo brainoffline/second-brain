@@ -2,7 +2,7 @@ process.env.TZ = 'Europe/London';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inbox } from '../js/views.js';
-import { processScreen, taskDetailsSheet, taskDraft, inboxDone } from '../js/views/process.js';
+import { processScreen, taskDetailsSheet, taskDraft, inboxDone, acceptsTap } from '../js/views/process.js';
 import { newIdea, editIdea, keepIdea } from '../js/ideas.js';
 import { placeOnGrid } from '../js/grid.js';
 import { waitOnExternal } from '../js/waiting.js';
@@ -123,4 +123,31 @@ test('The end screen celebrates Inbox zero, or says how many were skipped', () =
   assert.match(left, /2 ideas skipped/);
   assert.match(left, /data-action="process-start"/);
   assert.match(left, /data-action="process-close"/);
+});
+
+test('A choice tap is ignored until a new card has been on screen for 350 ms', () => {
+  assert.equal(acceptsTap(1000, 1000), false);
+  assert.equal(acceptsTap(1000, 1349), false);
+  assert.equal(acceptsTap(1000, 1350), true);
+  assert.equal(acceptsTap(null, 5), true);
+});
+
+test('An idea waiting on another item shows that wait and offers no external wait', () => {
+  const html = processScreen({ ...idea('Fix fence'), waitingOn: { type: 'item', id: 'x', since: now.toISOString() } }, ctx({ itemWaitLabel: 'Buy posts' }));
+  assert.match(html, /⏳ Buy posts/);
+  assert.doesNotMatch(html, /data-action="process-wait"/);
+});
+
+test('Hostile text is escaped on the processing and task screens', () => {
+  const bad = '<img src=x onerror=alert(1)> "quoted" \'single\'';
+  const hostile = { ...idea(bad), note: bad };
+  const ex = { transcript: bad, linkTitle: bad, linkSummary: bad, description: bad, textInImage: bad };
+  const p = processScreen(hostile, ctx({ extracted: ex }));
+  const draft = { ...taskDraft(hostile, ex), firstStep: bad, waitingWhat: bad };
+  const t = taskDetailsSheet(hostile, { draft, contexts: DEFAULT_CONTEXTS, projects: [], now, extracted: ex });
+  for (const html of [p, t]) {
+    assert.doesNotMatch(html, /<img src=x/);
+    assert.doesNotMatch(html, /value="[^"]*"quoted"/);
+    assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt; &quot;quoted&quot; &#39;single&#39;/);
+  }
 });

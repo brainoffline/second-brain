@@ -64,11 +64,19 @@ function waitChip(what) {
   return `<button type="button" class="chip${what ? ' on' : ''}" data-action="process-wait" aria-pressed="${Boolean(what)}">⏳ ${what ? esc(what) : 'Waiting on…'}</button>`;
 }
 
+// A fresh card ignores choice taps briefly, so a double-tap can't decide an idea not yet seen.
+export const TAP_GUARD_MS = 350;
+export const acceptsTap = (shownAt, now) => shownAt == null || now - shownAt >= TAP_GUARD_MS;
+
 const closeButton = '<button type="button" class="process-x" data-action="process-close" aria-label="Stop processing">✕</button>';
 
-// ctx: { position, total, contexts, suggested, projects, extracted, showProjects }
+// ctx: { position, total, contexts, suggested, projects, extracted, showProjects, itemWaitLabel }
 export function processScreen(idea, ctx) {
-  const { position, total, contexts, suggested = [], projects = [], extracted = null, showProjects = false } = ctx;
+  const { position, total, contexts, suggested = [], projects = [], extracted = null, showProjects = false, itemWaitLabel = '' } = ctx;
+  // Waiting on another item is set elsewhere; here it is only shown.
+  const waiting = idea.waitingOn?.type === 'item'
+    ? `<span class="chip on">⏳ ${esc(itemWaitLabel)}</span>`
+    : waitChip(idea.waitingOn?.type === 'external' ? idea.waitingOn.what : '');
   const kind = ideaKindLabel(idea);
   const words = idea.text || (idea.url ? '' : ideaText(idea, extracted));
   return `
@@ -89,7 +97,7 @@ export function processScreen(idea, ctx) {
     <div class="process-extras">
       <div class="chips">${contextChips(idea.contexts ?? [], suggested, contexts)}</div>
       ${gridHtml(quadrantOf(idea))}
-      <div class="chips">${projectChips(idea.projectId, projects, showProjects)}${waitChip(idea.waitingOn?.type === 'external' ? idea.waitingOn.what : '')}</div>
+      <div class="chips">${projectChips(idea.projectId, projects, showProjects)}${waiting}</div>
     </div>
     <div class="process-choices">
       ${CHOICES.map(([choice, emoji, label]) =>

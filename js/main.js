@@ -9,7 +9,7 @@ import * as taskViews from './views/tasks.js';
 import * as processViews from './views/process.js';
 import * as tasks from './tasks.js';
 import * as ideas from './ideas.js';
-import { resolveFollowUp, waitOnExternal, stopWaiting } from './waiting.js';
+import { resolveFollowUp, waitOnExternal, stopWaiting, waitingLabel } from './waiting.js';
 import { answerLetGo, placeOnGrid, quadrantOf, QUADRANTS } from './grid.js';
 import { newProject, activeProjects } from './projects.js';
 import { createCelebrator } from './celebrate/index.js';
@@ -536,14 +536,14 @@ function editPage(id) {
 
 // One round through the inbox: the ideas as they were when it started, from
 // the one tapped. step: 'idea' | 'task' (its details) | 'end'.
-let processing = null; // { queue, index, step, draft, showProjects }
+let processing = null; // { queue, index, step, draft, showProjects, skipped, shownId, shownAt }
 
 function startProcessing(fromId) {
   const list = ideas.inboxIdeas(items());
   if (!list.length) { processing = null; sheet.close(); render(); return; }
   const at = Math.max(0, list.findIndex((i) => i.id === fromId));
   const queue = [...list.slice(at), ...list.slice(0, at)].map((i) => i.id);
-  processing = { queue, index: 0, step: 'idea', draft: null, showProjects: false };
+  processing = { queue, index: 0, step: 'idea', draft: null, showProjects: false, skipped: new Set(), shownId: null, shownAt: null };
   showProcessing({ top: true });
 }
 
@@ -575,8 +575,13 @@ function showProcessing({ top = false } = {}) {
   const idea = currentIdea();
   if (!idea) {
     processing.step = 'end';
-    paintProcessing(processViews.inboxDone(ideas.inboxIdeas(items()).length), true);
+    const left = [...processing.skipped].filter(isInInbox).length;
+    paintProcessing(processViews.inboxDone(left), true);
     return;
+  }
+  if (idea.id !== processing.shownId) {
+    processing.shownId = idea.id;
+    processing.shownAt = performance.now();
   }
   const extracted = store.extracted(idea.id);
   const shared = {
@@ -592,6 +597,7 @@ function showProcessing({ top = false } = {}) {
       position: processing.index + 1,
       total: processing.queue.length,
       suggested: extracted?.suggestedContexts ?? [],
+      itemWaitLabel: idea.waitingOn?.type === 'item' ? waitingLabel(idea, items(), new Date()) : '',
     }), top);
 }
 
@@ -631,9 +637,11 @@ function advance(celebrate) {
   showProcessing({ top: true });
 }
 
+const tapTooSoon = () => !processViews.acceptsTap(processing?.shownAt, performance.now());
+
 function decide(choice) {
   const idea = currentIdea();
-  if (!idea) return;
+  if (!idea || tapTooSoon()) return;
   const now = new Date();
   const extracted = store.extracted(idea.id);
   if (choice === 'task') {
@@ -643,7 +651,7 @@ function decide(choice) {
     showProcessing({ top: true });
     return;
   }
-  if (choice === 'skip') { advance(false); return; }
+  if (choice === 'skip') { processing.skipped.add(idea.id); advance(false); return; }
   if (choice === 'keep') save(ideas.keepIdea(idea, now));
   if (choice === 'bin') save(ideas.binIdea(idea, now));
   if (choice === 'project') {
@@ -664,7 +672,7 @@ function saveTaskFromIdea() {
   readTaskForm();
   const idea = currentIdea();
   const draft = processing?.draft;
-  if (!idea || !draft?.timeframe) return;
+  if (!idea || !draft?.timeframe || tapTooSoon()) return;
   const text = draft.text.trim();
   if (!text) {
     overlay.querySelector('form.process-task input[name="text"]')?.focus();
@@ -804,7 +812,7 @@ const actions = {
     );
   },
   'process-wait'() {
-    if (!processing) return;
+    if (!processing || (processing.step !== 'task' && currentIdea()?.waitingOn?.type === 'item')) return;
     const what = processing.step === 'task' ? processing.draft.waitingWhat : currentIdea()?.waitingOn?.what;
     // eslint-disable-next-line no-alert
     const answer = what ? '' : window.prompt('Waiting on what?', '')?.trim();
