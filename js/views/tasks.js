@@ -72,9 +72,17 @@ function contextEmojis(task, contexts) {
 }
 
 // Tapping the row opens the task sheet; the circle completes it.
+// A task can carry its own photo, voice note or drawing (moved over from the old tasks).
+const MEDIA_MARK = { photo: ['photo', 'a photo'], audio: ['audio', 'a voice note'], drawing: ['draw', 'a drawing'] };
+function mediaMark(task) {
+  const mark = MEDIA_MARK[task.media?.type];
+  return mark ? `<span class="when" role="img" aria-label="Has ${mark[1]}">${ICONS[mark[0]]}</span>` : '';
+}
+
 export function taskRow(task, items, now, contexts) {
   const meta = [
     contextEmojis(task, contexts),
+    mediaMark(task),
     task.remindAt ? `<span class="when">${ICONS.bell}${esc(whenLabel(task.remindAt, now))}</span>` : '',
     task.waitingOn ? `<span class="when">${esc(waitingLabel(task, items, now))}</span>` : '',
   ].join('');
@@ -250,6 +258,7 @@ export function taskSheet(task, ctx) {
   return `
   <form class="sheet-body task-sheet" data-form="task-sheet" data-id="${esc(task.id)}" novalidate>
     ${sourceHtml(task, items, extracted)}
+    ${ideaMedia(task)}
     <label class="field"><span class="field-label">Task</span>
       <input name="text" value="${esc(task.text)}" autocomplete="off" placeholder="What will you do?"></label>
     <label class="field"><span class="field-label">Smallest first step (optional)</span>

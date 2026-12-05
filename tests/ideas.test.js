@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newIdea, keepIdea, binIdea, editIdea, inboxIdeas, keptIdeas, ideaKindLabel } from '../js/ideas.js';
+import { newIdea, keepIdea, binIdea, binPage, editIdea, inboxIdeas, keptIdeas, ideaKindLabel } from '../js/ideas.js';
 
 const t0 = new Date('2026-01-01T10:00:00Z');
 const t1 = new Date('2026-01-02T10:00:00Z');
@@ -62,4 +62,20 @@ test('ideaKindLabel names the kind of idea', () => {
   assert.equal(ideaKindLabel({ media: { type: 'audio' } }), 'Voice note');
   assert.equal(ideaKindLabel({ media: { type: 'drawing' } }), 'Drawing');
   assert.equal(ideaKindLabel({ text: 'x' }), 'Idea');
+});
+
+test('binPage turns a deleted Inspire page into a binned idea, nothing left to migrate', async () => {
+  const { newPage } = await import('../js/model.js');
+  const { migrateItems } = await import('../js/migrate.js');
+  const page = { ...newPage({ title: 'Sea', body: 'waves' }, new Date('2026-12-01T00:00:00Z'), 'pg'), media: { type: 'photo', file: 'pg.jpg' } };
+  const later = new Date('2026-12-05T10:00:00Z');
+  const binned = binPage(page, later);
+  assert.equal(binned.kind, 'idea');
+  assert.equal(binned.status, 'discarded');
+  assert.equal(binned.text, 'Sea');
+  assert.deepEqual(binned.media, page.media);
+  assert.equal(binned.updatedAt, later.toISOString());
+  for (const k of ['contexts', 'urgent', 'important', 'projectId', 'waitingOn', 'note', 'url']) assert.ok(k in binned, k);
+  assert.deepEqual(migrateItems([binned], later), []);
+  assert.equal(page.kind, 'inspiration', 'input untouched');
 });

@@ -114,8 +114,16 @@ export function createStore({ backend, cache, announce = () => {} }) {
           next[id] = have;
           continue;
         }
-        next[id] = { record: await backend.getExtracted(id), etag };
-        changed = true;
+        // One bad or half-written file must not stop the rest: keep the
+        // copy we had (it is retried next sync, its etag being stale) or skip it.
+        try {
+          const record = await backend.getExtracted(id);
+          if (!record || typeof record !== 'object') throw new Error('not a record');
+          next[id] = { record, etag };
+          changed = true;
+        } catch {
+          if (have) next[id] = have;
+        }
       }
       if (Object.keys(extractedRecords).some((id) => !next[id])) changed = true;
       if (!changed) return;

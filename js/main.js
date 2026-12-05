@@ -1167,7 +1167,7 @@ const actions = {
     const page = store.get(el.dataset.id);
     // eslint-disable-next-line no-alert
     if (!page || !window.confirm(`Delete "${page.text || 'this page'}"?`)) return;
-    save(model.sortItem(page, 'discard', new Date()));
+    save(ideas.binPage(page, new Date()));
     sheet.close();
     toast('Page deleted');
   },
@@ -1420,6 +1420,7 @@ const actions = {
     if (!item) return;
     if (el.dataset.choice === 'done') burst(event.clientX, event.clientY);
     saveTask(tasks.answerStillWant(item, el.dataset.choice, new Date()), item);
+    if (el.dataset.choice === 'done') releaseWaiters();
   },
   'follow-up'(el) {
     const item = store.get(el.dataset.id);
@@ -1438,7 +1439,10 @@ const actions = {
     const next = answerLetGo(item, el.dataset.choice, new Date());
     if (next.kind === 'task') saveTask(next, item);
     else save(next);
-    if (el.dataset.choice === 'drop') toast('Let go');
+    if (el.dataset.choice === 'drop') {
+      toast('Let go');
+      releaseWaiters();
+    }
   },
   pick(el) {
     const item = tasks.pickOne(items(), new Date(), Math.random, el.dataset.not ?? null);

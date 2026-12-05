@@ -90,3 +90,8 @@ test('projectJustFinished only on transition to done', () => {
   assert.equal(projectJustFinished(p, { ...p, status: 'someday' }), false);
   assert.equal(projectJustFinished({ ...p, status: 'done' }, p), false);
 });
+
+test('activeProjects sorts a project with no name without throwing', () => {
+  const items = [proj({ id: 'b', name: 'Zed' }), { ...proj({ id: 'n' }), name: undefined }, proj({ id: 'a', name: 'alpha' })];
+  assert.deepEqual(activeProjects(items).map((p) => p.id), ['n', 'a', 'b']);
+});

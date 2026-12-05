@@ -17,6 +17,16 @@ const withStatus = (idea, status, now) => ({ ...idea, status, updatedAt: now.toI
 export const keepIdea = (idea, now) => withStatus(idea, 'kept', now);
 export const binIdea = (idea, now) => withStatus(idea, 'discarded', now);
 
+// A deleted Inspire page goes where binned ideas go: a discarded idea, in the
+// shape migration gives one, so nothing is left for migration to redo.
+export function binPage(page, now) {
+  return {
+    ...page, kind: 'idea', status: 'discarded', note: page.note ?? '', url: page.url ?? null,
+    contexts: page.contexts ?? [], urgent: null, important: null, projectId: null, waitingOn: null,
+    updatedAt: now.toISOString(),
+  };
+}
+
 export function editIdea(idea, patch, now) {
   const own = Object.fromEntries(EDITABLE.filter((k) => k in patch).map((k) => [k, patch[k]]));
   return { ...idea, ...own, updatedAt: now.toISOString() };

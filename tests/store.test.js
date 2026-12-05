@@ -331,3 +331,27 @@ test('a failure pulling extracted text does not fail the item sync', async () =>
   assert.equal(store.get('x').id, 'x');
   assert.equal(store.extracted('a').transcript, 'one', 'old cache kept');
 });
+
+test('one malformed extracted file is skipped and the rest still arrive', async () => {
+  const { backend, store } = await setup();
+  backend.setExtracted('a', extractedRec('a', 'one'));
+  await store.sync();
+  backend.setExtracted('a', extractedRec('a', 'half-written'));
+  backend.setExtracted('b', extractedRec('b', 'two'));
+  backend.setExtracted('c', extractedRec('c', 'bad'));
+  const original = backend.getExtracted;
+  backend.getExtracted = async (id) => {
+    if (id === 'a' || id === 'c') throw new SyntaxError('Unexpected end of JSON input');
+    return original(id);
+  };
+  await store.sync();
+  assert.equal(store.extracted('b').transcript, 'two', 'good file still pulled');
+  assert.equal(store.extracted('a').transcript, 'one', 'bad update keeps the old copy');
+  assert.equal(store.extracted('c'), null, 'bad new file is skipped');
+  assert.equal(backend.puts.length, 0);
+
+  backend.getExtracted = original;
+  await store.sync();
+  assert.equal(store.extracted('a').transcript, 'half-written', 'retried next sync');
+  assert.equal(store.extracted('c').transcript, 'bad');
+});

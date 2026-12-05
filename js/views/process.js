@@ -4,6 +4,7 @@
 import { esc, reminderPicker, ideaText } from '../views.js';
 import { domainOf } from '../model.js';
 import { ideaKindLabel } from '../ideas.js';
+import { safeHref } from './ideas.js';
 import { guessUrgent } from '../tasks.js';
 import { QUADRANTS, quadrantOf } from '../grid.js';
 import { ideaMedia, contextChips, gridHtml, projectChips, waitChip, whenChips, urgencyChip } from './task-fields.js';
@@ -31,6 +32,15 @@ export function extractedHtml(idea, ex) {
 export const TAP_GUARD_MS = 350;
 export const acceptsTap = (shownAt, now) => shownAt == null || now - shownAt >= TAP_GUARD_MS;
 
+// Only http(s) becomes a link; anything else is shown as plain text.
+function urlHtml(url) {
+  if (!url) return '';
+  const href = safeHref(url);
+  return href
+    ? `<a class="process-url" href="${esc(href)}" target="_blank" rel="noopener noreferrer">🔗 ${esc(domainOf(url))}</a>`
+    : `<span class="process-url">🔗 ${esc(url)}</span>`;
+}
+
 const closeButton = '<button type="button" class="process-x" data-action="process-close" aria-label="Stop processing">✕</button>';
 
 // ctx: { position, total, contexts, suggested, projects, extracted, showProjects, itemWaitLabel }
@@ -52,7 +62,7 @@ export function processScreen(idea, ctx) {
     <article class="process-card">
       <div class="card-label">${esc(kind)}</div>
       ${words ? `<div class="process-text">${esc(words)}</div>` : ''}
-      ${idea.url ? `<a class="process-url" href="${esc(idea.url)}" target="_blank" rel="noopener noreferrer">🔗 ${esc(domainOf(idea.url))}</a>` : ''}
+      ${urlHtml(idea.url)}
       ${idea.note ? `<p class="muted">${esc(idea.note)}</p>` : ''}
       ${ideaMedia(idea)}
       ${extractedHtml(idea, extracted)}

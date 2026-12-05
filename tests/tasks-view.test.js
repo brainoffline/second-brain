@@ -164,3 +164,21 @@ test('Tasks never shows the let-go card (Today and the Grid do)', () => {
 test('contexts sheet emoji input allows 16 characters', () => {
   assert.match(contextsSheet(DEFAULT_CONTEXTS.slice(0, 1)), /name="emoji"[^>]*maxlength="16"/);
 });
+
+test('a migrated task keeps showing its own photo, voice note or drawing', () => {
+  const photo = { ...mk('p', 'week'), media: { type: 'photo', file: 'p.jpg' } };
+  const voice = { ...mk('v', 'week'), text: '', media: { type: 'audio', file: 'v.webm' } };
+  const drawing = { ...mk('d', 'week'), media: { type: 'drawing', file: 'd.png' } };
+  assert.match(taskSheet(photo, sheetCtx([photo])), /<img class="media" alt="Photo" data-media="p.jpg">/);
+  assert.match(taskSheet(voice, sheetCtx([voice])), /<audio class="media"[^>]*data-media="v.webm"/);
+  const drawn = taskSheet(drawing, sheetCtx([drawing]));
+  assert.match(drawn, /<img class="media" alt="Drawing" data-media="d.png">/);
+  assert.doesNotMatch(drawn, /drawing-edit/, 'not editable from the task sheet');
+  assert.doesNotMatch(taskSheet(photo, sheetCtx([photo])), /Original idea/);
+  // The row says there is something attached.
+  const rows = tasksScreen([photo, voice, drawing], now, ctx);
+  assert.match(rows, /aria-label="Has a photo"/);
+  assert.match(rows, /aria-label="Has a voice note"/);
+  assert.match(rows, /aria-label="Has a drawing"/);
+  assert.doesNotMatch(tasksScreen([mk('plain', 'week')], now, ctx), /aria-label="Has a/);
+});

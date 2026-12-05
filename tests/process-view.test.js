@@ -151,3 +151,13 @@ test('Hostile text is escaped on the processing and task screens', () => {
     assert.match(html, /&lt;img src=x onerror=alert\(1\)&gt; &quot;quoted&quot; &#39;single&#39;/);
   }
 });
+
+test('Processing never turns an unsafe address into a link', () => {
+  const bad = { ...idea('Odd'), url: 'javascript:alert(1)' };
+  const html = processScreen(bad, ctx());
+  assert.doesNotMatch(html, /href="javascript:/i);
+  assert.doesNotMatch(html, /<a class="process-url"/);
+  assert.match(html, /class="process-url"/, 'still shown, as plain text');
+  const good = processScreen({ ...idea('Ok'), url: 'https://example.com/x' }, ctx());
+  assert.match(good, /<a class="process-url" href="https:\/\/example.com\/x"/);
+});

@@ -43,6 +43,6 @@ export const needsNextStep = (project, items) =>
   project.status === 'active' && !projectTasks(project, items).some((t) => t.state === 'open');
 
 export const activeProjects = (items) =>
-  items.filter((i) => i.kind === 'project' && i.status === 'active').sort((a, b) => a.name.localeCompare(b.name));
+  items.filter((i) => i.kind === 'project' && i.status === 'active').sort((a, b) => (a.name ?? '').localeCompare(b.name ?? ''));
 
 export const projectJustFinished = (prev, next) => prev.status !== 'done' && next.status === 'done';
