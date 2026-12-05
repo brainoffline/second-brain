@@ -16,7 +16,7 @@ const app = document.getElementById('app');
 const overlay = document.getElementById('overlay');
 const toastEl = document.getElementById('toast');
 
-const state = { view: 'home', showAllNow: false, authProblem: false, googleNeeded: false };
+const state = { view: 'home', showAllNow: false, authProblem: false, googleNeeded: false, linkQuery: '' };
 const cache = createIdbCache('secondbrain-cache');
 let store;
 let msAuth = null;
@@ -207,6 +207,7 @@ function render() {
       later: () => views.later(all, now),
       notes: () => views.notes(all),
       inspire: () => views.inspire(all),
+      links: () => views.links(all, state.linkQuery),
       music: () => views.music(musicViewState()),
     }[state.view]();
     app.innerHTML = `${views.header(theme, now, statusLine())}${views.captureBar()}<main>${view}</main>${views.bottomNav(state.view, all)}`;
@@ -300,7 +301,43 @@ async function editDrawing(id) {
   toast('Drawing saved');
 }
 
+// ---------- links ----------
+
+// Opens the link form. `prefill` comes from a share or a pasted address.
+function openLinkSheet(existing, prefill = {}) {
+  const body = sheet.open(views.linkSheet(existing, prefill));
+  const form = body.querySelector('form');
+  const error = form.querySelector('[data-error]');
+  (prefill.url ? form.title : form.url).focus();
+  form.url.addEventListener('input', () => { error.hidden = true; });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const url = model.normalizeUrl(form.url.value);
+    if (!url) { error.hidden = false; form.url.focus(); return; }
+    const fields = { url, title: form.title.value, note: form.note.value };
+    const now = new Date();
+    const latest = existing ? store.get(existing.id) ?? existing : null;
+    save(latest ? model.updateLink(latest, fields, now) : model.newLink(fields, now, crypto.randomUUID()));
+    sheet.close();
+    toast(existing ? 'Link saved' : 'Saved to Links');
+  });
+}
+
+// Shared from another app (Android, or an installed desktop app) via the
+// manifest's share_target: ?share-target&url=…&title=…&text=…
+function handleShare() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has('share-target')) return;
+  history.replaceState({}, '', location.pathname);
+  const url = model.normalizeUrl(params.get('url') || params.get('text') || '');
+  const title = params.get('title') || '';
+  if (url) { state.view = 'links'; render(); openLinkSheet(null, { url, title }); return; }
+  const text = [title, params.get('text')].filter(Boolean).join(' — ');
+  if (text) { save(model.newItem({ text }, new Date(), crypto.randomUUID())); toast('Saved to inbox'); }
+}
+
 async function runCapture(kind) {
+  if (kind === 'link') { openLinkSheet(null); return; }
   let result;
   try {
     const now = new Date();
@@ -324,6 +361,12 @@ async function runCapture(kind) {
       toast(STORAGE_FULL);
       return;
     }
+  }
+  // Typed or pasted nothing but a web address: that's a link.
+  if (!media && !result.remindAt && !result.asTask && model.isJustUrl(result.text)) {
+    save(model.newLink({ url: model.normalizeUrl(result.text) }, now, id));
+    toast('Saved to Links');
+    return;
   }
   let item = model.newItem({ text: result.text, media, remindAt: result.remindAt }, now, id);
   if (result.asTask && item.kind !== 'task') item = model.sortItem(item, 'task', now);
@@ -551,8 +594,17 @@ const actions = {
   close() { sheet.close(); },
   'now-more'() { state.showAllNow = true; render(); },
   'task-open'(el) { openTask(el.dataset.id); },
+  'link-new'() { openLinkSheet(null); },
+  'link-edit'(el) { const link = store.get(el.dataset.id); if (link) openLinkSheet(link); },
+  'link-delete'(el) {
+    const link = store.get(el.dataset.id);
+    // eslint-disable-next-line no-alert
+    if (!link || !window.confirm(`Delete the link to ${model.domainOf(link.url)}?`)) return;
+    save(model.sortItem(link, 'discard', new Date()));
+    sheet.close();
+    toast('Link deleted');
+  },
   'page-open'(el) { if (el.dataset.id) openPage(el.dataset.id); },
-  'page-new'() { editPage(null); },
   'page-edit'(el) { editPage(el.dataset.id); },
   'page-random'(el) {
     const page = model.randomPage(items(), Math.random, el.dataset.not ?? null);
@@ -582,7 +634,7 @@ const actions = {
   sort(el) {
     const item = store.get(el.dataset.id);
     save(model.sortItem(item, el.dataset.choice, new Date()));
-    toast({ task: 'Added to Later', note: 'Kept as a note', inspiration: 'Added to Inspiration', discard: 'Discarded' }[el.dataset.choice]);
+    toast({ task: 'Added to Later', note: 'Kept as a note', inspiration: 'Added to Inspiration', link: 'Saved to Links', discard: 'Discarded' }[el.dataset.choice]);
   },
   'missed-newtime'(el) { openNewTime(el.dataset.id); },
   'missed-later'(el) {
@@ -610,6 +662,14 @@ const actions = {
     }
   },
 };
+
+// Searching links updates only the results, so the search box keeps focus.
+app.addEventListener('input', (event) => {
+  if (event.target.dataset.input !== 'link-search') return;
+  state.linkQuery = event.target.value;
+  const results = app.querySelector('.link-results');
+  if (results) results.innerHTML = views.linkItems(items(), state.linkQuery);
+});
 
 document.addEventListener('click', (event) => {
   const el = event.target.closest('[data-action]');
@@ -696,6 +756,7 @@ async function boot() {
   await setUpReminders();
   store.onChange(render);
   render();
+  handleShare();
   navigator.storage?.persist?.().catch(() => {});
   syncNow();
   setInterval(syncNow, 60_000);

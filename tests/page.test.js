@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderPage, pageSnippet } from '../js/page.js';
+import { renderPage } from '../js/page.js';
 
 test('headings, paragraphs and line breaks', () => {
   assert.equal(renderPage('# Big\n## Small\nOne\ntwo\n\nThree'), '<h2>Big</h2><h3>Small</h3><p>One<br>two</p><p>Three</p>');
@@ -19,12 +19,6 @@ test('bold, italic, quotes and a rule', () => {
 test('everything typed is escaped', () => {
   assert.equal(renderPage('<img src=x onerror=alert(1)>'), '<p>&lt;img src=x onerror=alert(1)&gt;</p>');
   assert.equal(renderPage('- <b>"x"</b>'), '<ul><li>&lt;b&gt;&quot;x&quot;&lt;/b&gt;</li></ul>');
-});
-
-test('snippet is the first real line without formatting marks', () => {
-  assert.equal(pageSnippet('---\n\n## **Habit 1**: Be proactive'), 'Habit 1: Be proactive');
-  assert.equal(pageSnippet('x'.repeat(200), 20).length, 20);
-  assert.equal(pageSnippet(''), '');
 });
 
 import { seedPages, SEED_PAGES } from '../js/inspiration-seed.js';

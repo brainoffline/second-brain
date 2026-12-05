@@ -65,13 +65,3 @@ export function renderPage(source) {
   flushAll();
   return out.join('');
 }
-
-// First line of real text, for the list of pages.
-export function pageSnippet(source, max = 110) {
-  const line = String(source ?? '').split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l && !/^(-{3,}|\*{3,})$/.test(l))
-    .map((l) => l.replace(/^(#{1,3}|[-*]|\d+[.)]|>)\s*/, '').replace(/\*+/g, ''))
-    .find(Boolean) ?? '';
-  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
-}

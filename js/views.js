@@ -1,8 +1,9 @@
 // HTML builders. Pure: state in, markup out. Events are wired in main.js
 // through data-action attributes.
 
-import { nowList, laterList, missedReminders, localDay, inspirationPages } from './model.js';
-import { renderPage, pageSnippet } from './page.js';
+import { nowList, laterList, missedReminders, localDay, inspirationPages, linkList, domainOf, isJustUrl } from './model.js';
+import { renderPage } from './page.js';
+import { pageArt, artFor } from './page-art.js';
 
 export const esc = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -25,6 +26,8 @@ export const ICONS = {
   inspire: icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>'),
   music: icon('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'),
   folder: icon('<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H10l2 2h7.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>'),
+  link: icon('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
+  search: icon('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
   plus: icon('<path d="M12 5v14M5 12h14"/>'),
   star: icon('<path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/>'),
 };
@@ -89,7 +92,7 @@ export function captureBar() {
   const button = (kind, label) =>
     `<button class="cap cap-${kind}" data-action="capture" data-kind="${kind}">${ICONS[kind]}<span>${label}</span></button>`;
   return `<nav class="capture" aria-label="Capture">
-    ${button('type', 'Type')}${button('audio', 'Speak')}${button('photo', 'Photo')}${button('draw', 'Draw')}
+    ${button('type', 'Type')}${button('audio', 'Speak')}${button('photo', 'Photo')}${button('draw', 'Draw')}${button('link', 'Link')}
   </nav>`;
 }
 
@@ -129,6 +132,7 @@ export function home(items, now, { showAllNow }) {
     <button class="tile tile-0" data-action="nav" data-view="later"><span>Later</span><b>${later}</b></button>
     <button class="tile tile-1" data-action="nav" data-view="inbox"><span>Inbox</span><b>${inbox}</b></button>
     <button class="tile tile-2" data-action="nav" data-view="notes"><span>Notes</span><b>${notes}</b></button>
+    <button class="tile tile-3" data-action="nav" data-view="links"><span>Links</span><b>${items.filter((i) => i.kind === 'link').length}</b></button>
   </section>`;
 }
 
@@ -155,6 +159,7 @@ export function inbox(items) {
         <button class="btn btn-strong" data-action="sort" data-choice="task" data-id="${esc(item.id)}">Task</button>
         <button class="btn" data-action="sort" data-choice="note" data-id="${esc(item.id)}">Note</button>
         <button class="btn" data-action="sort" data-choice="inspiration" data-id="${esc(item.id)}">Inspire</button>
+        ${!item.media && isJustUrl(item.text) ? `<button class="btn" data-action="sort" data-choice="link" data-id="${esc(item.id)}">Link</button>` : ''}
         <button class="btn btn-quiet" data-action="sort" data-choice="discard" data-id="${esc(item.id)}">Discard</button>
       </div>
     </li>`).join('')}</ul></section>`;
@@ -188,49 +193,88 @@ export function bottomNav(view, items) {
   return `<nav class="tabs" aria-label="Sections">${tab('home', 'Home')}${tab('inbox', 'Inbox')}${tab('later', 'Later')}${tab('notes', 'Notes')}${tab('inspire', 'Inspire')}${tab('music', 'Music')}</nav>`;
 }
 
-// ---------- animated cards ----------
+// ---------- links ----------
 
-const HEART = 'M50 86C20 64 4 48 4 28 4 13 16 4 29 4c9 0 17 5 21 13 4-8 12-13 21-13 13 0 25 9 25 24 0 20-16 36-46 58z';
-const heart = (cls) => `<svg class="${cls}" viewBox="0 0 100 90" aria-hidden="true"><path d="${HEART}"/></svg>`;
+// A coloured letter for each site, worked out from its name: no request
+// goes to the site just to show the list.
+function siteBadge(url) {
+  const domain = domainOf(url) || '?';
+  let h = 0;
+  for (const c of domain) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return `<span class="site-badge" style="--hue:${h % 360}" aria-hidden="true">${esc(domain[0].toUpperCase())}</span>`;
+}
 
-// Little hearts drifting up: left position, size, delay and time differ so
-// they never fall into step.
-const FLOATS = [
-  [12, 16, 0, 11], [26, 11, 3.5, 13], [41, 14, 7, 12], [58, 10, 1.8, 14],
-  [70, 17, 5.2, 11.5], [83, 12, 8.6, 13.5], [92, 9, 2.6, 12.5],
-];
-const SPARKS = [[18, 22, 0], [80, 18, 1.4], [30, 70, 2.6], [74, 64, 0.8], [52, 12, 3.2]];
+export function linkItems(items, query) {
+  const list = linkList(items, query);
+  if (!list.length) {
+    return query
+      ? `<p class="empty">No links match "${esc(query)}".</p>`
+      : '<p class="empty">Keep useful web pages here. Tap Link above, or type or paste an address into Type.</p>';
+  }
+  return `<ul class="list">${list.map((l) => `
+    <li class="row link-row">
+      <a class="link-main" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">
+        ${siteBadge(l.url)}
+        <span class="link-text">
+          <span class="row-title">${esc(l.text || domainOf(l.url))}</span>
+          <span class="row-sub link-domain">${esc(domainOf(l.url))}</span>
+          ${l.note ? `<span class="row-sub">${esc(l.note)}</span>` : ''}
+        </span>
+      </a>
+      <button class="pill" data-action="link-edit" data-id="${esc(l.id)}" aria-label="Edit ${esc(l.text || domainOf(l.url))}">Edit</button>
+    </li>`).join('')}</ul>`;
+}
 
-export function animatedCard(page) {
-  if (page.card !== 'kind') return '';
+export function links(items, query) {
+  const count = items.filter((i) => i.kind === 'link').length;
+  return `<section>
+    <div class="music-head"><h2>Links</h2><button class="link" data-action="link-new">Add link</button></div>
+    ${count > 4 || query ? `<label class="search">${ICONS.search}<input type="search" data-input="link-search" value="${esc(query)}" placeholder="Search links" aria-label="Search links" autocomplete="off"></label>` : ''}
+    <div class="link-results">${linkItems(items, query)}</div>
+  </section>`;
+}
+
+export function linkSheet(link, prefill = {}) {
+  const v = (key, fallback = '') => esc(prefill[key] ?? link?.[key] ?? fallback);
   return `
-  <div class="kind-card" role="img" aria-label="${esc(page.text || 'Be kind')}: a softly glowing heart with small hearts floating up">
-    ${SPARKS.map(([x, y, d]) => `<i class="kind-spark" style="--x:${x}%;--y:${y}%;--d:${d}s"></i>`).join('')}
-    <span class="kind-ripple"></span><span class="kind-ripple kind-ripple-2"></span>
-    ${heart('kind-heart')}
-    ${FLOATS.map(([x, s, d, t]) => `<span class="kind-float" style="--x:${x}%;--s:${s}px;--d:${d}s;--t:${t}s">${heart('')}</span>`).join('')}
-    <div class="kind-words">${esc(page.text || 'Be kind')}</div>
-  </div>`;
+  <form class="sheet-body" data-form="link" novalidate>
+    <label class="field"><span class="field-label">${ICONS.link} Web address</span>
+      <input name="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
+        value="${v('url')}" placeholder="example.com/useful-page"></label>
+    <p class="field-error" data-error hidden>That doesn't look like a web address.</p>
+    <label class="field"><span class="field-label">Name (optional)</span>
+      <input name="title" value="${esc(prefill.title ?? link?.text ?? '')}" autocomplete="off" placeholder="What is it?"></label>
+    <label class="field"><span class="field-label">Why it's useful (optional)</span>
+      <input name="note" value="${v('note')}" autocomplete="off"></label>
+    <div class="actions">
+      <button class="btn btn-strong" type="submit">Save</button>
+      <button class="btn btn-quiet" type="button" data-action="close">Cancel</button>
+      ${link ? `<button class="btn btn-quiet btn-danger" type="button" data-action="link-delete" data-id="${esc(link.id)}">Delete</button>` : ''}
+    </div>
+  </form>`;
+}
+
+// ---------- inspiration cards ----------
+
+function artBlock(page) {
+  const photo = page.media && page.media.type !== 'audio'
+    ? `<img class="art art-photo-img" alt="" data-media="${esc(page.media.file)}">` : '';
+  return pageArt(page, photo);
 }
 
 export function inspire(items) {
   const pages = inspirationPages(items);
-  const top = `
-    <div class="inspire-actions">
-      ${pages.length ? `<button class="pick" data-action="page-random">${ICONS.inspire}<span>Inspire me</span></button>` : ''}
-      <button class="btn" data-action="page-new">${ICONS.plus}<span>New page</span></button>
-    </div>`;
   if (!pages.length) {
-    return `<section><h2>Inspiration</h2>${top}<p class="empty">One-page things worth coming back to. Add a page, or send a capture here from the Inbox.</p></section>`;
+    return `<section><h2>Inspiration</h2><p class="empty">One-page things worth coming back to. Send a capture here from the Inbox with "Inspire".</p></section>`;
   }
-  return `<section><h2>Inspiration</h2>${top}<ul class="list page-list">${pages.map((page, i) => `
-    <li class="row page-row page-${i % 4}${page.card ? ` card-${esc(page.card)}` : ''}">
-      <button class="row-main" data-action="page-open" data-id="${esc(page.id)}">
-        <span class="row-title">${page.card === 'kind' ? heart('mini-heart') : ''}${esc(page.text) || '<span class="muted">Untitled page</span>'}</span>
-        ${page.body ? `<span class="row-sub">${esc(pageSnippet(page.body))}</span>` : ''}
-        ${page.media ? `<span class="row-sub">${{ audio: 'Voice note', photo: 'Photo', drawing: 'Drawing' }[page.media.type] ?? ''}</span>` : ''}
-      </button>
-    </li>`).join('')}</ul></section>`;
+  return `<section><h2>Inspiration</h2><div class="ins-grid">${pages.map((page) => {
+    const art = artBlock(page);
+    return `
+    <button class="ins-card art-${art.kind}" data-action="page-open" data-id="${esc(page.id)}">
+      <span class="art-box">${art.html}</span>
+      <span class="ins-title">${esc(page.text) || 'Untitled page'}</span>
+    </button>`;
+  }).join('')}</div></section>`;
 }
 
 export function pageSheet(page, items) {
@@ -241,9 +285,15 @@ export function pageSheet(page, items) {
   return `
   <div class="sheet-body page-sheet">
     <article class="page">
-      ${animatedCard(page)}
-      <h1${page.card ? ' class="sr-only"' : ''}>${esc(page.text) || 'Untitled page'}</h1>
-      ${mediaHtml(page)}
+      ${(() => {
+        const art = artBlock(page);
+        const title = esc(page.text) || 'Untitled page';
+        return `<div class="ins-banner art-${art.kind}" aria-hidden="true">
+          <div class="art-box">${art.html}<div class="ins-words${title.length > 18 ? ' long' : ''}">${title}</div></div>
+        </div>`;
+      })()}
+      <h1 class="sr-only">${esc(page.text) || 'Untitled page'}</h1>
+      ${artFor(page) === 'photo' ? '' : mediaHtml(page)}
       ${renderPage(page.body)}
     </article>
     <div class="page-nav">
