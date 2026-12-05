@@ -265,3 +265,69 @@ test('every write is announced to other tabs', async () => {
   await store.save(item('a', T1));
   assert.ok(heard >= 1);
 });
+
+const extractedRec = (id, text) => ({ itemId: id, sourceUpdatedAt: T1, status: 'done', attempts: 1, lastTriedAt: T1, transcript: text });
+
+test('extracted text is pulled and cached but never uploaded', async () => {
+  const { backend, cache, store } = await setup();
+  backend.setExtracted('a', extractedRec('a', 'hello'));
+  assert.equal(store.extracted('a'), null);
+  await store.sync();
+  assert.equal(store.extracted('a').transcript, 'hello');
+  assert.deepEqual([...store.allExtracted().keys()], ['a']);
+  assert.equal(backend.puts.length, 0);
+  assert.equal(store.pending(), 0);
+  assert.deepEqual(await cache.get('outbox'), []);
+  assert.equal((await cache.get('extracted')).a.record.transcript, 'hello');
+
+  const reopened = createStore({ backend, cache });
+  await reopened.load();
+  assert.equal(reopened.extracted('a').transcript, 'hello');
+});
+
+test('changed extracted text is refreshed by etag', async () => {
+  const { backend, store } = await setup();
+  backend.setExtracted('a', extractedRec('a', 'one'));
+  backend.setExtracted('b', extractedRec('b', 'keep'));
+  await store.sync();
+  let gets = 0;
+  const original = backend.getExtracted;
+  backend.getExtracted = async (id) => { gets += 1; return original(id); };
+
+  await store.sync();
+  assert.equal(gets, 0, 'unchanged etags are not re-downloaded');
+
+  backend.setExtracted('a', extractedRec('a', 'two'));
+  let notified = 0;
+  store.onChange(() => { notified += 1; });
+  await store.sync();
+  assert.equal(gets, 1);
+  assert.equal(store.extracted('a').transcript, 'two');
+  assert.equal(store.extracted('b').transcript, 'keep');
+  assert.ok(notified > 0);
+  assert.equal(backend.puts.length, 0);
+});
+
+test('extracted text no longer listed is dropped', async () => {
+  const { backend, store } = await setup();
+  backend.setExtracted('a', extractedRec('a', 'one'));
+  await store.sync();
+  backend.setExtracted('b', extractedRec('b', 'two'));
+  backend.removeExtracted('a');
+  await store.sync();
+  assert.equal(store.extracted('a'), null);
+  assert.deepEqual([...store.allExtracted().keys()], ['b']);
+});
+
+test('a failure pulling extracted text does not fail the item sync', async () => {
+  const { backend, store } = await setup();
+  backend.setExtracted('a', extractedRec('a', 'one'));
+  await store.sync();
+  await backend.putItem(item('x', T1));
+  backend.getExtracted = async () => { throw new Error('boom'); };
+  backend.setExtracted('a', extractedRec('a', 'two'));
+  const result = await store.sync();
+  assert.equal(result.pulled, 1);
+  assert.equal(store.get('x').id, 'x');
+  assert.equal(store.extracted('a').transcript, 'one', 'old cache kept');
+});

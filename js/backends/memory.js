@@ -3,6 +3,7 @@
 
 export function createMemoryBackend() {
   const items = new Map();
+  const extracted = new Map(); // id -> { obj, etag }
   let counter = 0;
 
   const backend = {
@@ -22,6 +23,21 @@ export function createMemoryBackend() {
       await check();
       await backend.beforeGet?.(id);
       return structuredClone(items.get(id).item);
+    },
+    // Test hook standing in for the Mac job; the app itself never writes these.
+    setExtracted(id, obj) {
+      extracted.set(id, { obj: structuredClone(obj), etag: `x${++counter}` });
+    },
+    removeExtracted(id) {
+      extracted.delete(id);
+    },
+    async listExtracted() {
+      await check();
+      return [...extracted.entries()].map(([id, rec]) => ({ id, etag: rec.etag }));
+    },
+    async getExtracted(id) {
+      await check();
+      return structuredClone(extracted.get(id).obj);
     },
     async putItem(item) {
       await check();

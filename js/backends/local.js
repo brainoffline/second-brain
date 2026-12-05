@@ -12,6 +12,13 @@ export function createLocalBackend(kv = createIdbCache('secondbrain-local')) {
     async getItem(id) {
       return kv.get(`item:${id}`);
     },
+    // Extracted text comes from the Mac job via OneDrive; none exists locally.
+    async listExtracted() {
+      return [];
+    },
+    async getExtracted() {
+      return null;
+    },
     async putItem(item) {
       const etag = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       await kv.set(`item:${item.id}`, item);

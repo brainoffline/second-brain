@@ -102,3 +102,35 @@ test('other failures reject without an auth code', async () => {
   const { backend } = make([{ match: () => true, reply: () => ({ status: 503 }) }]);
   await assert.rejects(backend.putItem({ id: 'a' }), (error) => error.code !== 'auth' && /503/.test(error.message));
 });
+
+test('listExtracted maps names and follows nextLink', async () => {
+  const { backend } = make([
+    {
+      match: (url) => url.startsWith(`${ROOT}:/data/extracted:/children`),
+      reply: () => ({ body: { value: [{ name: 'a.json', eTag: 'e1' }], '@odata.nextLink': 'https://graph.microsoft.com/next-extracted' } }),
+    },
+    {
+      match: (url) => url === 'https://graph.microsoft.com/next-extracted',
+      reply: () => ({ body: { value: [{ name: 'b.json', eTag: 'e2' }, { name: 'ignore.txt', eTag: 'e3' }] } }),
+    },
+  ]);
+  assert.deepEqual(await backend.listExtracted(), [{ id: 'a', etag: 'e1' }, { id: 'b', etag: 'e2' }]);
+});
+
+test('listExtracted on a missing folder is empty', async () => {
+  const { backend } = make([{ match: () => true, reply: () => ({ status: 404 }) }]);
+  assert.deepEqual(await backend.listExtracted(), []);
+});
+
+test('getExtracted reads through the download link from the listing', async () => {
+  const { backend, calls } = make([
+    {
+      match: (url) => url.startsWith(`${ROOT}:/data/extracted:/children`),
+      reply: () => ({ body: { value: [{ name: 'a.json', eTag: 'e1', '@microsoft.graph.downloadUrl': 'https://dl.example/x' }] } }),
+    },
+    { match: (url) => url === 'https://dl.example/x', reply: () => ({ body: { itemId: 'a', status: 'done' } }) },
+  ]);
+  await backend.listExtracted();
+  assert.deepEqual(await backend.getExtracted('a'), { itemId: 'a', status: 'done' });
+  assert.equal(calls.length, 2);
+});

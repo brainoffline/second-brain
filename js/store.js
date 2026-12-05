@@ -25,6 +25,7 @@ const mediaKey = (file) => `media:${file}`;
 // announce(): called after each write, so other open tabs can refresh().
 export function createStore({ backend, cache, announce = () => {} }) {
   let records = {}; // id -> { item, etag }
+  let extractedRecords = {}; // id -> { record, etag }; read-only, written by the Mac job
   let outbox = []; // [{ type: 'item', id } | { type: 'media', file }]
   const listeners = new Set();
   let chain = Promise.resolve();
@@ -100,6 +101,32 @@ export function createStore({ backend, cache, announce = () => {} }) {
     return false;
   }
 
+  // Pull extracted text after the items. Never pushed, never queued. A
+  // failure keeps the old cache rather than failing the item sync.
+  async function pullExtracted() {
+    try {
+      const remote = await backend.listExtracted();
+      const next = {};
+      let changed = false;
+      for (const { id, etag } of remote) {
+        const have = extractedRecords[id];
+        if (have && have.etag === etag) {
+          next[id] = have;
+          continue;
+        }
+        next[id] = { record: await backend.getExtracted(id), etag };
+        changed = true;
+      }
+      if (Object.keys(extractedRecords).some((id) => !next[id])) changed = true;
+      if (!changed) return;
+      extractedRecords = next;
+      await cache.set('extracted', extractedRecords);
+      notify();
+    } catch {
+      // keep what we have
+    }
+  }
+
   async function runSync() {
     const result = { pulled: 0, pushed: 0, pending: 0 };
     try {
@@ -162,6 +189,8 @@ export function createStore({ backend, cache, announce = () => {} }) {
           result.pushed += 1;
         }
       }
+
+      await pullExtracted();
     } finally {
       await persist();
       result.pending = outbox.length;
@@ -174,6 +203,7 @@ export function createStore({ backend, cache, announce = () => {} }) {
     async load() {
       records = (await cache.get('items')) ?? {};
       outbox = (await cache.get('outbox')) ?? [];
+      extractedRecords = (await cache.get('extracted')) ?? {};
       notify();
     },
 
@@ -190,6 +220,14 @@ export function createStore({ backend, cache, announce = () => {} }) {
 
     get(id) {
       return records[id]?.item ?? null;
+    },
+
+    extracted(id) {
+      return extractedRecords[id]?.record ?? null;
+    },
+
+    allExtracted() {
+      return new Map(Object.entries(extractedRecords).map(([id, rec]) => [id, rec.record]));
     },
 
     pending() {
