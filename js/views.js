@@ -188,6 +188,31 @@ export function bottomNav(view, items) {
   return `<nav class="tabs" aria-label="Sections">${tab('home', 'Home')}${tab('inbox', 'Inbox')}${tab('later', 'Later')}${tab('notes', 'Notes')}${tab('inspire', 'Inspire')}${tab('music', 'Music')}</nav>`;
 }
 
+// ---------- animated cards ----------
+
+const HEART = 'M50 86C20 64 4 48 4 28 4 13 16 4 29 4c9 0 17 5 21 13 4-8 12-13 21-13 13 0 25 9 25 24 0 20-16 36-46 58z';
+const heart = (cls) => `<svg class="${cls}" viewBox="0 0 100 90" aria-hidden="true"><path d="${HEART}"/></svg>`;
+
+// Little hearts drifting up: left position, size, delay and time differ so
+// they never fall into step.
+const FLOATS = [
+  [12, 16, 0, 11], [26, 11, 3.5, 13], [41, 14, 7, 12], [58, 10, 1.8, 14],
+  [70, 17, 5.2, 11.5], [83, 12, 8.6, 13.5], [92, 9, 2.6, 12.5],
+];
+const SPARKS = [[18, 22, 0], [80, 18, 1.4], [30, 70, 2.6], [74, 64, 0.8], [52, 12, 3.2]];
+
+export function animatedCard(page) {
+  if (page.card !== 'kind') return '';
+  return `
+  <div class="kind-card" role="img" aria-label="${esc(page.text || 'Be kind')}: a softly glowing heart with small hearts floating up">
+    ${SPARKS.map(([x, y, d]) => `<i class="kind-spark" style="--x:${x}%;--y:${y}%;--d:${d}s"></i>`).join('')}
+    <span class="kind-ripple"></span><span class="kind-ripple kind-ripple-2"></span>
+    ${heart('kind-heart')}
+    ${FLOATS.map(([x, s, d, t]) => `<span class="kind-float" style="--x:${x}%;--s:${s}px;--d:${d}s;--t:${t}s">${heart('')}</span>`).join('')}
+    <div class="kind-words">${esc(page.text || 'Be kind')}</div>
+  </div>`;
+}
+
 export function inspire(items) {
   const pages = inspirationPages(items);
   const top = `
@@ -199,9 +224,9 @@ export function inspire(items) {
     return `<section><h2>Inspiration</h2>${top}<p class="empty">One-page things worth coming back to. Add a page, or send a capture here from the Inbox.</p></section>`;
   }
   return `<section><h2>Inspiration</h2>${top}<ul class="list page-list">${pages.map((page, i) => `
-    <li class="row page-row page-${i % 4}">
+    <li class="row page-row page-${i % 4}${page.card ? ` card-${esc(page.card)}` : ''}">
       <button class="row-main" data-action="page-open" data-id="${esc(page.id)}">
-        <span class="row-title">${esc(page.text) || '<span class="muted">Untitled page</span>'}</span>
+        <span class="row-title">${page.card === 'kind' ? heart('mini-heart') : ''}${esc(page.text) || '<span class="muted">Untitled page</span>'}</span>
         ${page.body ? `<span class="row-sub">${esc(pageSnippet(page.body))}</span>` : ''}
         ${page.media ? `<span class="row-sub">${{ audio: 'Voice note', photo: 'Photo', drawing: 'Drawing' }[page.media.type] ?? ''}</span>` : ''}
       </button>
@@ -216,7 +241,8 @@ export function pageSheet(page, items) {
   return `
   <div class="sheet-body page-sheet">
     <article class="page">
-      <h1>${esc(page.text) || 'Untitled page'}</h1>
+      ${animatedCard(page)}
+      <h1${page.card ? ' class="sr-only"' : ''}>${esc(page.text) || 'Untitled page'}</h1>
       ${mediaHtml(page)}
       ${renderPage(page.body)}
     </article>

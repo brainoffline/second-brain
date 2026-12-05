@@ -107,6 +107,18 @@ Every action is a vote for the kind of person I am becoming. Instead of "I want 
 
 > Be the kind of person who doesn't miss — then make it so small I can't fail.`,
   },
+  {
+    id: 'inspiration-be-kind',
+    title: 'Be Kind',
+    card: 'kind', // shown as an animated card above the words
+    body: `Kindness costs nothing and is never wasted.
+
+- **To others.** A warm word, a little patience, the benefit of the doubt. Everyone is carrying something I can't see.
+- **To myself.** Talk to myself the way I'd talk to a good friend. Mistakes are how I learn, not who I am.
+- **In small ways, often.** Hold the door. Say thank you and mean it. Listen without fixing.
+
+> When in doubt, choose kind.`,
+  },
 ];
 
 export function seedPages(existing, now, makePage) {
@@ -115,5 +127,10 @@ export function seedPages(existing, now, makePage) {
   return SEED_PAGES
     .map((p, i) => ({ p, createdAt: new Date(base + i * 60_000).toISOString() })) // keeps their order
     .filter(({ p }) => !have.has(p.id))
-    .map(({ p, createdAt }) => ({ ...makePage({ title: p.title, body: p.body }, now, p.id), createdAt, updatedAt: SEEDED_AT }));
+    .map(({ p, createdAt }) => ({
+      ...makePage({ title: p.title, body: p.body }, now, p.id),
+      ...(p.card ? { card: p.card } : {}),
+      createdAt,
+      updatedAt: SEEDED_AT,
+    }));
 }
