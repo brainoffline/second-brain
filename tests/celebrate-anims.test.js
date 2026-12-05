@@ -71,3 +71,19 @@ test('css animations on registered celebrations end within 1150 ms', () => {
   assert.ok(checked > 20, `checked ${checked} declarations`);
   assert.deepEqual(bad, []);
 });
+
+test('celebrations 23-33 are registered; rare only rabbit, unicorn, whale', () => {
+  for (const id of ['fish', 'disco', 'puzzle', 'gift', 'kite', 'snow-globe', 'slot', 'wave']) {
+    const a = anims.find((x) => x.id === id);
+    assert.ok(a, id);
+    assert.ok(!a.rare, `${id} is not rare`);
+  }
+  for (const id of ['rabbit', 'unicorn', 'whale']) {
+    assert.equal(anims.find((x) => x.id === id)?.rare, true, `${id} is rare`);
+  }
+});
+
+test('registry has exactly 30 common and 3 rare animations', () => {
+  assert.equal(anims.filter((a) => !a.rare).length, 30);
+  assert.equal(anims.filter((a) => a.rare).length, 3);
+});
