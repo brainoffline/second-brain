@@ -615,6 +615,32 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 .task-from { font-size: 15px; padding: 10px 12px; border-radius: 14px; background: var(--day-bg); color: var(--day-ink); overflow-wrap: anywhere; }
 .task-from .card-label { color: inherit; opacity: 0.75; margin-right: 4px; }
 
+/* ---------- Tasks tab ---------- */
+
+.projects-strip:empty { display: none; }
+.tasks-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.ctx-filter { flex: 0 1 auto; }
+.chip.ctx-only { flex: none; min-width: 44px; min-height: 44px; padding: 0 10px; font-size: 18px; }
+.chip.ctx-only[data-context=""] { font-size: 14px; }
+.tasks-filter .link { flex: none; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--line); }
+.seg-btn { min-height: 40px; border-radius: 10px; font-size: 15px; font-weight: 600; color: var(--muted); }
+.seg-btn.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+.tf-group h2 { display: flex; align-items: center; gap: 6px; }
+.count { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--line); color: var(--text); font-size: 12px; display: inline-grid; place-items: center; }
+
+/* task sheet */
+.task-sheet .process-extras .chip { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.muted-from { background: var(--line); color: var(--muted); }
+
+/* contexts editor */
+.contexts-sheet h2 { margin: 0; font-size: 17px; color: var(--text); }
+.ctx-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ctx-row { display: flex; align-items: center; gap: 8px; }
+.ctx-row input.ctx-emoji { flex: none; width: 60px; padding: 0; text-align: center; font-size: 22px; }
+.ctx-row input:not(.ctx-emoji) { flex: 1; min-width: 0; }
+.ctx-remove { flex: none; width: 44px; height: 44px; border-radius: 50%; color: var(--muted); font-size: 16px; }
+
 .process-choices {
   position: sticky; bottom: 0; margin-top: auto; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px;
   padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); background: var(--surface);

@@ -1,11 +1,14 @@
-// Task screens: Today, its one-at-a-time question cards, and the pick sheet.
+// Task screens: Today, Tasks, their one-at-a-time question cards, the pick
+// sheet, the task sheet and the contexts editor.
 // Pure: state in, markup out. Events are wired in main.js through data-action.
 
-import { esc, ICONS, mediaHtml, itemTitle, whenLabel } from '../views.js';
-import { todayTasks, expiredTasks, TIMEFRAMES, TIMEFRAME_LABEL } from '../tasks.js';
-import { followUpsDue, waitingLabel } from '../waiting.js';
-import { letGoNudges } from '../grid.js';
+import { esc, ICONS, mediaHtml, itemTitle, whenLabel, reminderPicker, ideaText } from '../views.js';
+import { todayTasks, tasksByTimeframe, expiredTasks, openTasks, taskSourceIdea, TIMEFRAMES, TIMEFRAME_LABEL } from '../tasks.js';
+import { followUpsDue, waitingLabel, isWaiting } from '../waiting.js';
+import { letGoNudges, quadrantOf } from '../grid.js';
 import { contextById } from '../contexts.js';
+import { ideaKindLabel } from '../ideas.js';
+import { ideaMedia, contextChips, gridHtml, projectChips, waitChip, whenChips, urgencyChip } from './task-fields.js';
 
 const byTimeframeSetAt = (a, b) => (a.timeframeSetAt < b.timeframeSetAt ? -1 : a.timeframeSetAt > b.timeframeSetAt ? 1 : 0);
 
@@ -67,7 +70,8 @@ function contextEmojis(task, contexts) {
   return `<span class="row-ctx" title="${esc(found.map((c) => c.name).join(', '))}">${found.map((c) => esc(c.emoji)).join('')}<span class="sr-only">${esc(found.map((c) => c.name).join(', '))}</span></span>`;
 }
 
-function todayRow(task, items, now, contexts) {
+// Tapping the row opens the task sheet; the circle completes it.
+function taskRow(task, items, now, contexts) {
   const meta = [
     contextEmojis(task, contexts),
     task.remindAt ? `<span class="when">${ICONS.bell}${esc(whenLabel(task.remindAt, now))}</span>` : '',
@@ -76,11 +80,11 @@ function todayRow(task, items, now, contexts) {
   return `
   <li class="row task" data-id="${esc(task.id)}">
     <button class="circle" data-action="task-done" data-id="${esc(task.id)}" aria-label="Mark done"></button>
-    <div class="row-main static">
+    <button class="row-main" data-action="task-open" data-id="${esc(task.id)}">
       <span class="row-title">${itemTitle(task)}</span>
       ${task.firstStep ? `<span class="row-sub">First: ${esc(task.firstStep)}</span>` : ''}
       <span class="row-meta">${meta}</span>
-    </div>
+    </button>
   </li>`;
 }
 
@@ -92,7 +96,7 @@ export function today(items, now, { context = null, contexts = [] } = {}) {
   <section>
     <h2>Today</h2>
     ${list.length
-      ? `<ul class="list">${list.map((t) => todayRow(t, items, now, contexts)).join('')}</ul>`
+      ? `<ul class="list">${list.map((t) => taskRow(t, items, now, contexts)).join('')}</ul>`
       : '<p class="empty">Nothing for today. Capture something above.</p>'}
   </section>
   ${list.length ? `<button class="pick" data-action="pick">${ICONS.dice}<span>Pick one for me</span></button>` : ''}`;
@@ -111,4 +115,123 @@ export function pickSheet(task) {
       <button class="btn btn-quiet" data-action="close">Not now</button>
     </div>
   </div>`;
+}
+
+// ---------- Tasks tab ----------
+
+function contextFilter(context, contexts) {
+  const chip = (id, label, inner) => {
+    const on = (context ?? '') === id;
+    return `<button type="button" class="chip ctx-only${on ? ' on' : ''}" data-action="tasks-context" data-context="${esc(id)}" aria-pressed="${on}" aria-label="${esc(label)}">${inner}</button>`;
+  };
+  return `
+  <div class="tasks-filter">
+    <div class="chips ctx-filter" role="group" aria-label="Context">
+      ${chip('', 'All', 'All')}${contexts.map((c) => chip(c.id, c.name, esc(c.emoji))).join('')}
+    </div>
+    <button type="button" class="link" data-action="contexts-edit">Edit contexts</button>
+  </div>`;
+}
+
+function modeSwitch(mode) {
+  const seg = (id, label) => `<button type="button" class="seg-btn${mode === id ? ' on' : ''}" data-action="tasks-mode" data-mode="${id}" aria-pressed="${mode === id}">${label}</button>`;
+  return `<div class="seg" role="group" aria-label="Show as">${seg('list', 'List')}${seg('grid', 'Grid')}</div>`;
+}
+
+function group(label, list, items, now, contexts) {
+  if (!list.length) return '';
+  return `
+  <section class="tf-group">
+    <h2>${esc(label)} <span class="count">${list.length}</span></h2>
+    <ul class="list">${list.map((t) => taskRow(t, items, now, contexts)).join('')}</ul>
+  </section>`;
+}
+
+// opts: { context, contexts, mode: 'list' | 'grid' }
+export function tasksScreen(items, now, { context = null, contexts = [], mode = 'list' } = {}) {
+  const top = `
+  <div class="projects-strip" data-slot="projects"></div>
+  ${contextFilter(context, contexts)}
+  ${modeSwitch(mode)}`;
+  if (mode === 'grid') return `${top}<p class="empty">Coming soon</p>`;
+  const waiting = openTasks(items).filter((t) => isWaiting(t, items) && (!context || (t.contexts ?? []).includes(context)));
+  const groups = tasksByTimeframe(items, now, { context });
+  const body = [
+    group('Waiting', waiting, items, now, contexts),
+    ...TIMEFRAMES.map((tf) => group(TIMEFRAME_LABEL[tf], groups[tf], items, now, contexts)),
+  ].join('');
+  return `${top}${nextCard(items, now)}${body || `<p class="empty">No open tasks${context ? ' here' : ''}.</p>`}`;
+}
+
+// ---------- task sheet ----------
+
+function sourceHtml(task, items, extracted) {
+  const source = taskSourceIdea(task, items);
+  if (!source) return '';
+  if (source.removed) return '<div class="task-from muted-from">Original idea removed</div>';
+  const { idea } = source;
+  return `
+    <div class="task-from"><span class="card-label">${esc(ideaKindLabel(idea))}</span> ${esc(ideaText(idea, extracted))}
+      ${ideaMedia(idea)}</div>`;
+}
+
+function waitingHtml(task, items, now, waitPick) {
+  if (task.waitingOn) {
+    const label = waitingLabel(task, items, now);
+    return `<button type="button" class="chip on" data-action="sheet-wait" aria-label="Waiting on ${esc(label)}. Tap to stop waiting">⏳ ${esc(label)} <span aria-hidden="true">✕</span></button>`;
+  }
+  const others = waitPick ? openTasks(items).filter((t) => t.id !== task.id) : [];
+  return `${waitChip('', 'sheet')}<button type="button" class="chip" data-action="sheet-wait-pick" aria-expanded="${waitPick}">🔗 Waiting on a task…</button>
+    ${waitPick ? `<div class="chips project-list">${others.length
+      ? others.map((t) => `<button type="button" class="chip" data-action="sheet-wait-task" data-id="${esc(t.id)}">${itemTitle(t)}</button>`).join('')
+      : '<span class="muted">No other open tasks</span>'}</div>` : ''}`;
+}
+
+// ctx: { items, contexts, projects, now, showProjects, waitPick, extracted }
+export function taskSheet(task, ctx) {
+  const { items, contexts, projects = [], now, showProjects = false, waitPick = false, extracted = null } = ctx;
+  const chosen = task.important == null ? null : quadrantOf(task);
+  return `
+  <form class="sheet-body task-sheet" data-form="task-sheet" data-id="${esc(task.id)}" novalidate>
+    ${sourceHtml(task, items, extracted)}
+    <label class="field"><span class="field-label">Task</span>
+      <input name="text" value="${esc(task.text)}" autocomplete="off" placeholder="What will you do?"></label>
+    <label class="field"><span class="field-label">Smallest first step (optional)</span>
+      <input name="firstStep" value="${esc(task.firstStep ?? '')}" autocomplete="off" placeholder="Just the first bit"></label>
+    ${whenChips(task.timeframe, 'sheet')}
+    <div class="process-extras">
+      <div class="chips">${contextChips(task.contexts ?? [], [], contexts, 'sheet')}</div>
+      ${gridHtml(chosen, task.urgentIsGuess ? task.urgent : null, 'sheet')}
+      <div class="chips">${urgencyChip(task.urgent, task.urgentIsGuess, 'sheet')}${projectChips(task.projectId, projects, showProjects, 'sheet')}</div>
+      <div class="chips">${waitingHtml(task, items, now, waitPick)}</div>
+    </div>
+    ${reminderPicker(now, task.remindAt)}
+    <div class="actions">
+      <button type="button" class="btn btn-strong" data-action="sheet-done">Done</button>
+      <button type="button" class="btn" data-action="sheet-drop">Drop</button>
+      <button type="button" class="btn btn-quiet" data-action="sheet-close">Close</button>
+    </div>
+  </form>`;
+}
+
+// ---------- contexts editor ----------
+
+// rows: [{ id|null, emoji, name }] — a new row has no id until it is saved.
+export function contextsSheet(rows) {
+  return `
+  <form class="sheet-body contexts-sheet" data-form="contexts" novalidate>
+    <h2>Contexts</h2>
+    <ul class="ctx-rows">${rows.map((c, i) => `
+      <li class="ctx-row">
+        <input name="emoji" class="ctx-emoji" value="${esc(c.emoji)}" autocomplete="off" aria-label="Emoji" maxlength="8">
+        <input name="name" value="${esc(c.name)}" autocomplete="off" aria-label="Name" placeholder="Name">
+        <button type="button" class="ctx-remove" data-action="ctx-remove" data-index="${i}" aria-label="Remove ${esc(c.name || 'this context')}">✕</button>
+      </li>`).join('')}
+    </ul>
+    <button type="button" class="btn" data-action="ctx-add">+ Add a context</button>
+    <div class="actions">
+      <button type="submit" class="btn btn-strong">Save</button>
+      <button type="button" class="btn btn-quiet" data-action="close">Cancel</button>
+    </div>
+  </form>`;
 }

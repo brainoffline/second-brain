@@ -42,13 +42,13 @@ export function isWaiting(item, items) {
   return !isReleased(items.find((i) => i.id === w.id));
 }
 
+// Only live items are chased or released: open tasks, and ideas in the inbox or library.
+const isLive = (i) => (i.kind === 'task' ? i.state === 'open' : i.kind === 'idea' && (i.status === 'inbox' || i.status === 'kept'));
+
 export const releasedNow = (items) =>
-  items.filter((i) => i.waitingOn?.type === 'item' && !isWaiting(i, items));
+  items.filter((i) => i.waitingOn?.type === 'item' && isLive(i) && !isWaiting(i, items));
 
 const daysSince = (since, now) => Math.max(0, Math.floor((now - new Date(since)) / DAY_MS));
-
-// Only live items are chased: open tasks, and ideas in the inbox or library.
-const isLive = (i) => (i.kind === 'task' ? i.state === 'open' : i.kind === 'idea' && (i.status === 'inbox' || i.status === 'kept'));
 
 export function followUpsDue(items, now) {
   const today = localDay(now);

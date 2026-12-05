@@ -9,12 +9,12 @@ import * as taskViews from './views/tasks.js';
 import * as processViews from './views/process.js';
 import * as tasks from './tasks.js';
 import * as ideas from './ideas.js';
-import { resolveFollowUp, waitOnExternal, stopWaiting, waitingLabel } from './waiting.js';
+import { resolveFollowUp, waitOnExternal, waitOnItem, stopWaiting, waitingLabel, releasedNow } from './waiting.js';
 import { answerLetGo, placeOnGrid, quadrantOf, QUADRANTS } from './grid.js';
 import { newProject, activeProjects } from './projects.js';
 import { createCelebrator } from './celebrate/index.js';
 import celebrations from './celebrate/anims/index.js';
-import { contextList } from './contexts.js';
+import { contextList, addContext } from './contexts.js';
 import * as capture from './capture.js';
 import * as ink from './ink.js';
 import { seedPages } from './inspiration-seed.js';
@@ -27,7 +27,7 @@ const app = document.getElementById('app');
 const overlay = document.getElementById('overlay');
 const toastEl = document.getElementById('toast');
 
-const state = { view: 'today', context: null, authProblem: false, googleNeeded: false, linkQuery: '' };
+const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', authProblem: false, googleNeeded: false, linkQuery: '' };
 const cache = createIdbCache('secondbrain-cache');
 let store;
 let msAuth = null;
@@ -49,7 +49,8 @@ function toast(text) {
 }
 
 // A sheet's onDismiss runs only when the person dismisses it (backdrop or
-// Escape), never on a programmatic close().
+// Escape), never on a programmatic close(). It runs while the sheet is still
+// there, so it can keep what was typed.
 const sheet = {
   onDismiss: null,
   open(html, onDismiss) {
@@ -64,8 +65,8 @@ const sheet = {
   },
   dismiss() {
     const fn = sheet.onDismiss;
-    sheet.close();
     fn?.();
+    sheet.close();
   },
 };
 
@@ -127,6 +128,17 @@ function housekeeping() {
   // Runs on every pass by design: it is idempotent and picks up old items synced in later.
   for (const migrated of migrateItems(items(), now)) save(migrated);
   for (const page of seedPages(store.all(), now, model.newPage)) save(page);
+  releaseWaiters();
+}
+
+// Items whose awaited item is now done come back to their lists, with a small celebration.
+function releaseWaiters() {
+  const now = new Date();
+  const released = releasedNow(items());
+  if (!released.length) return;
+  for (const item of released) save(stopWaiting(item, now));
+  celebrator.small();
+  toast(released.length === 1 ? `Back from waiting: ${released[0].text || 'an item'}` : `${released.length} items back from waiting`);
 }
 
 // ---------- reminders (Google Calendar) ----------
@@ -220,7 +232,7 @@ function render() {
     const view = {
       today: () => taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()) }),
       inbox: () => views.inbox(all, store.allExtracted()),
-      tasks: () => views.comingSoon('Tasks'),
+      tasks: () => taskViews.tasksScreen(all, now, { context: state.tasksContext, contexts: contextList(settings()), mode: state.tasksMode }),
       ideas: () => views.comingSoon('Ideas'),
       notes: () => views.notes(all),
       inspire: () => views.inspire(all),
@@ -699,6 +711,110 @@ function saveTaskFromIdea() {
   advance(true);
 }
 
+// ---------- task sheet ----------
+
+let taskSheetState = null; // { id, showProjects, waitPick }
+
+function openTaskSheet(id) {
+  taskSheetState = { id, showProjects: false, waitPick: false };
+  showTaskSheet({ top: true });
+}
+
+// Paints in place when already open, so chip taps don't replay the entrance.
+function showTaskSheet({ top = false } = {}) {
+  const task = taskSheetState && store.get(taskSheetState.id);
+  if (!task || task.kind !== 'task' || task.state !== 'open') { taskSheetState = null; sheet.close(); return; }
+  const all = items();
+  const html = taskViews.taskSheet(task, {
+    items: all,
+    contexts: contextList(settings()),
+    projects: activeProjects(all),
+    now: new Date(),
+    showProjects: taskSheetState.showProjects,
+    waitPick: taskSheetState.waitPick,
+    extracted: task.sourceIdeaId ? store.extracted(task.sourceIdeaId) : null,
+  });
+  const shown = overlay.querySelector('.sheet > .task-sheet')?.parentElement;
+  const body = shown ?? sheet.open(html, () => { commitTaskForm(); taskSheetState = null; });
+  if (shown) { body.innerHTML = html; resolveMedia(body); }
+  if (top) body.scrollTop = 0;
+  const form = body.querySelector('form');
+  form.addEventListener('submit', (event) => event.preventDefault());
+  form.addEventListener('change', commitTaskForm);
+  capture.wireReminderChips(body);
+  body.querySelectorAll('[data-remind]').forEach((chip) => chip.addEventListener('click', commitTaskForm));
+}
+
+// Typed fields are kept as they change, and before anything else touches the task.
+function commitTaskForm() {
+  const form = overlay.querySelector('form.task-sheet');
+  const task = taskSheetState && store.get(taskSheetState.id);
+  if (!form || !task || task.state !== 'open') return;
+  const text = form.text.value.trim();
+  const typed = form.remindAt.value ? new Date(form.remindAt.value).toISOString() : null;
+  // The picker shows minutes only; the same minute keeps the stored time.
+  const sameMinute = typed && task.remindAt && Math.floor(Date.parse(typed) / 60000) === Math.floor(Date.parse(task.remindAt) / 60000);
+  const patch = {
+    text: text || task.text,
+    firstStep: form.firstStep.value.trim(),
+    remindAt: sameMinute ? task.remindAt : typed,
+  };
+  if (!text) { form.text.value = task.text; toast('A task needs a few words'); }
+  if (Object.keys(patch).every((k) => patch[k] === (task[k] ?? (k === 'firstStep' ? '' : null)))) return;
+  saveTask(tasks.editTask(task, patch, new Date()), task);
+}
+
+// A chip tap: fn(task, now) returns the changed task, or null for no change.
+function changeTask(fn) {
+  commitTaskForm();
+  const task = taskSheetState && store.get(taskSheetState.id);
+  if (!task) return;
+  const next = fn(task, new Date());
+  if (next) saveTask(next, task);
+  showTaskSheet();
+}
+
+const WAIT_PROBLEM = {
+  self: 'A task cannot wait on itself.',
+  cycle: 'That task is already waiting on this one, so this one cannot wait on it.',
+};
+
+// ---------- contexts editor ----------
+
+let contextRows = null; // [{ id|null, emoji, name }]
+
+function readContextRows() {
+  const form = overlay.querySelector('form.contexts-sheet');
+  if (!form || !contextRows) return;
+  form.querySelectorAll('.ctx-row').forEach((row, i) => {
+    contextRows[i] = { ...contextRows[i], emoji: row.querySelector('[name="emoji"]').value.trim(), name: row.querySelector('[name="name"]').value.trim() };
+  });
+}
+
+function showContextsSheet() {
+  const body = sheet.open(taskViews.contextsSheet(contextRows), () => { contextRows = null; });
+  body.querySelector('form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveContexts();
+  });
+  return body;
+}
+
+function saveContexts() {
+  readContextRows();
+  const kept = contextRows.filter((c) => c.name);
+  // Existing contexts keep their ids; new ones get one from their name.
+  let list = kept.filter((c) => c.id).map(({ id, emoji, name }) => ({ id, emoji: emoji || '🏷️', name }));
+  for (const c of kept.filter((r) => !r.id)) list = addContext(list, { emoji: c.emoji || '🏷️', name: c.name });
+  // A user action, so a settings item may be made here if none exists yet.
+  store.save({ ...settings(), contexts: list, updatedAt: new Date().toISOString() }).catch(() => toast(STORAGE_FULL));
+  if (state.tasksContext && !list.some((c) => c.id === state.tasksContext)) state.tasksContext = null;
+  contextRows = null;
+  sheet.close();
+  render();
+  toast('Contexts saved');
+}
+
 const actions = {
   nav(el) {
     state.view = el.dataset.view;
@@ -769,6 +885,89 @@ const actions = {
     burst(event.clientX, event.clientY);
     saveTask(tasks.completeTask(item, new Date()), item);
     if ('close' in el.dataset) sheet.close();
+    releaseWaiters();
+  },
+  'task-open'(el) { openTaskSheet(el.dataset.id); },
+  'tasks-context'(el) { state.tasksContext = el.dataset.context || null; render(); },
+  'tasks-mode'(el) { state.tasksMode = el.dataset.mode; render(); },
+  'sheet-when'(el) { changeTask((task, now) => tasks.setTimeframe(task, el.dataset.timeframe, now)); },
+  'sheet-urgent'() { changeTask((task, now) => tasks.setUrgent(task, !task.urgent, now)); },
+  'sheet-grid'(el) {
+    const q = el.dataset.quadrant;
+    changeTask((task, now) => placeOnGrid(task, task.important != null && quadrantOf(task) === q ? null : q, now));
+  },
+  'sheet-ctx'(el) {
+    const id = el.dataset.id;
+    changeTask((task, now) => {
+      const list = task.contexts ?? [];
+      return tasks.editTask(task, { contexts: list.includes(id) ? list.filter((c) => c !== id) : [...list, id] }, now);
+    });
+  },
+  'sheet-projects'() { if (!taskSheetState) return; commitTaskForm(); taskSheetState.showProjects = !taskSheetState.showProjects; showTaskSheet(); },
+  'sheet-project'(el) {
+    if (taskSheetState) taskSheetState.showProjects = false;
+    changeTask((task, now) => tasks.editTask(task, { projectId: task.projectId === el.dataset.id ? null : el.dataset.id }, now));
+  },
+  'sheet-wait'() {
+    const task = taskSheetState && store.get(taskSheetState.id);
+    if (!task) return;
+    if (task.waitingOn) { changeTask((t, now) => stopWaiting(t, now)); return; }
+    // eslint-disable-next-line no-alert
+    const answer = window.prompt('Waiting on what?', '')?.trim();
+    if (answer) changeTask((t, now) => waitOnExternal(t, answer, now));
+  },
+  'sheet-wait-pick'() { if (!taskSheetState) return; commitTaskForm(); taskSheetState.waitPick = !taskSheetState.waitPick; showTaskSheet(); },
+  'sheet-wait-task'(el) {
+    if (taskSheetState) taskSheetState.waitPick = false;
+    changeTask((task, now) => {
+      try {
+        return waitOnItem(task, el.dataset.id, items(), now);
+      } catch (error) {
+        toast(WAIT_PROBLEM[error.message] ?? 'Could not set that wait.');
+        return null;
+      }
+    });
+  },
+  'sheet-done'(el, event) {
+    commitTaskForm();
+    const task = taskSheetState && store.get(taskSheetState.id);
+    if (!task) return;
+    burst(event.clientX, event.clientY);
+    saveTask(tasks.completeTask(task, new Date()), task);
+    taskSheetState = null;
+    sheet.close();
+    releaseWaiters();
+  },
+  'sheet-drop'() {
+    commitTaskForm();
+    const task = taskSheetState && store.get(taskSheetState.id);
+    // eslint-disable-next-line no-alert
+    if (!task || !window.confirm(`Drop "${task.text || 'this task'}"?`)) return;
+    saveTask(tasks.dropTask(task, new Date()), task);
+    taskSheetState = null;
+    sheet.close();
+    toast('Dropped');
+    releaseWaiters();
+  },
+  'sheet-close'() { commitTaskForm(); taskSheetState = null; sheet.close(); },
+  'contexts-edit'() {
+    contextRows = contextList(settings()).map(({ id, emoji, name }) => ({ id, emoji, name }));
+    showContextsSheet();
+  },
+  'ctx-add'() {
+    readContextRows();
+    contextRows.push({ id: null, emoji: '', name: '' });
+    const body = showContextsSheet();
+    body.querySelectorAll('.ctx-row [name="emoji"]')[contextRows.length - 1]?.focus();
+  },
+  'ctx-remove'(el) {
+    readContextRows();
+    const i = Number(el.dataset.index);
+    const row = contextRows[i];
+    // eslint-disable-next-line no-alert
+    if (!row || !window.confirm(`Remove ${[row.emoji, row.name].filter(Boolean).join(' ') || 'this context'}? Tasks keep working without it.`)) return;
+    contextRows.splice(i, 1);
+    showContextsSheet();
   },
   'process-start'(el) { startProcessing(el.dataset.id); },
   'process-close'() { processing = null; sheet.close(); },

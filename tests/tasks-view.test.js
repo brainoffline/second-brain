@@ -1,0 +1,132 @@
+process.env.TZ = 'Europe/London';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { tasksScreen, taskSheet, contextsSheet, today } from '../js/views/tasks.js';
+import { newTask, setUrgent, completeTask } from '../js/tasks.js';
+import { newIdea, keepIdea, binIdea } from '../js/ideas.js';
+import { waitOnExternal, waitOnItem } from '../js/waiting.js';
+import { placeOnGrid } from '../js/grid.js';
+import { newProject } from '../js/projects.js';
+import { DEFAULT_CONTEXTS } from '../js/contexts.js';
+
+const now = new Date(2026, 11, 5, 10);
+const mk = (id, timeframe, extra = {}) => newTask({ text: id, timeframe, ...extra }, now, id);
+const headings = (html) => [...html.matchAll(/<h2>([^<]+)<span class="count">(\d+)<\/span><\/h2>/g)].map((m) => `${m[1].trim()} ${m[2]}`);
+const ctx = { contexts: DEFAULT_CONTEXTS };
+
+test('Tasks groups open tasks: Waiting, Today, This week, This month, Someday, with counts, empty groups hidden', () => {
+  const items = [
+    mk('a', 'today'), mk('b', 'week'), mk('c', 'week'), mk('d', 'someday'),
+    waitOnExternal(mk('w', 'today'), "Sam's reply", now),
+    completeTask(mk('done', 'today'), now),
+  ];
+  const html = tasksScreen(items, now, ctx);
+  assert.deepEqual(headings(html), ['Waiting 1', 'Today 1', 'This week 2', 'Someday 1']);
+  assert.match(html, /Sam&#39;s reply · today|Sam's reply · today/);
+  assert.doesNotMatch(html, /data-id="done"/);
+});
+
+test('Tasks rows open the task sheet and have a done circle', () => {
+  const html = tasksScreen([mk('a', 'today', { contexts: ['phone'] })], now, ctx);
+  assert.match(html, /data-action="task-done" data-id="a"/);
+  assert.match(html, /data-action="task-open" data-id="a"/);
+  assert.match(html, /📞/);
+});
+
+test('Today rows open the task sheet too', () => {
+  assert.match(today([mk('a', 'today')], now, ctx), /data-action="task-open" data-id="a"/);
+});
+
+test('Tasks has a projects slot, context filter (All first, emoji only), Edit contexts and a List | Grid switch', () => {
+  const html = tasksScreen([mk('a', 'today', { contexts: ['phone'] }), mk('b', 'today')], now, { ...ctx, context: 'phone' });
+  assert.match(html, /data-slot="projects"/);
+  const filters = [...html.matchAll(/data-action="tasks-context" data-context="(\w*)"/g)].map((m) => m[1]);
+  assert.deepEqual(filters, ['', ...DEFAULT_CONTEXTS.map((c) => c.id)]);
+  assert.match(html, /class="chip ctx-only on"[^>]*data-context="phone"|data-context="phone"[^>]*aria-pressed="true"/);
+  assert.match(html, /aria-label="Phone"/);
+  assert.doesNotMatch(html, />📞 Phone</);
+  assert.match(html, /data-action="contexts-edit"/);
+  assert.match(html, /data-action="tasks-mode" data-mode="list"[^>]*aria-pressed="true"/);
+  assert.match(html, /data-id="a"/);
+  assert.doesNotMatch(html, /data-id="b"/);
+});
+
+test('the context filter applies to the Waiting group too', () => {
+  const w = waitOnExternal(mk('w', 'week'), 'parts', now);
+  assert.doesNotMatch(tasksScreen([w], now, { ...ctx, context: 'phone' }), /data-id="w"/);
+});
+
+test('Grid mode shows Coming soon instead of the groups', () => {
+  const html = tasksScreen([mk('a', 'today')], now, { ...ctx, mode: 'grid' });
+  assert.match(html, /Coming soon/);
+  assert.match(html, /data-mode="grid"[^>]*aria-pressed="true"/);
+  assert.doesNotMatch(html, /data-id="a"/);
+});
+
+test('Tasks shows one still-want card at the top and says so when there are no tasks', () => {
+  const stale = newTask({ text: 'old', timeframe: 'today' }, new Date(2026, 11, 1), 'old');
+  const html = tasksScreen([stale, mk('a', 'week')], now, ctx);
+  assert.equal((html.match(/class="card /g) ?? []).length, 1);
+  assert.match(html, /data-action="still-want"/);
+  assert.match(tasksScreen([], now, ctx), /No open tasks/);
+});
+
+const sheetCtx = (items, extra = {}) => ({ items, contexts: DEFAULT_CONTEXTS, projects: [], now, ...extra });
+
+test('task sheet shows the source idea, or says it was removed', () => {
+  const idea = keepIdea(newIdea({ text: 'garden idea' }, now, 'i1'), now);
+  const task = mk('t', 'week', { sourceIdeaId: 'i1' });
+  assert.match(taskSheet(task, sheetCtx([idea, task])), /garden idea/);
+  assert.match(taskSheet(task, sheetCtx([binIdea(idea, now), task])), /Original idea removed/);
+  assert.match(taskSheet(task, sheetCtx([task])), /Original idea removed/);
+  assert.doesNotMatch(taskSheet(mk('x', 'week'), sheetCtx([])), /Original idea/);
+});
+
+test('task sheet edits every field', () => {
+  const p = newProject({ name: 'Garden', emoji: '🌻' }, now, 'p1');
+  const task = mk('t', 'week', { firstStep: 'find gloves', contexts: ['home'], projectId: 'p1', remindAt: new Date(2026, 11, 6, 9).toISOString() });
+  const html = taskSheet(task, sheetCtx([task], { projects: [p] }));
+  assert.match(html, /name="text" value="t"/);
+  assert.match(html, /name="firstStep" value="find gloves"/);
+  assert.match(html, /data-action="sheet-when" data-timeframe="week" aria-pressed="true"/);
+  assert.match(html, /data-action="sheet-ctx" data-id="home" aria-pressed="true"/);
+  assert.match(html, /data-action="sheet-grid"/);
+  assert.match(html, /data-action="sheet-projects"[^>]*>🌻 Garden/);
+  assert.match(html, /data-action="sheet-wait"/);
+  assert.match(html, /data-action="sheet-wait-pick"/);
+  assert.match(html, /name="remindAt" value="2026-12-06T09:00"/);
+  assert.match(html, /data-action="sheet-done"/);
+  assert.match(html, /data-action="sheet-drop"/);
+});
+
+test('task sheet marks guessed urgency until set by hand', () => {
+  const task = mk('t', 'week');
+  assert.match(taskSheet(task, sheetCtx([task])), /data-action="sheet-urgent"[^>]*>⏱ Urgent <i>guess<\/i>/);
+  const set = setUrgent(task, false, now);
+  const html = taskSheet(set, sheetCtx([set]));
+  assert.match(html, /⏱ Not urgent</);
+  assert.doesNotMatch(html, /<i>guess<\/i>/);
+  const placed = placeOnGrid(task, 'plan', now);
+  assert.match(taskSheet(placed, sheetCtx([placed])), /class="sq on"[^>]*data-quadrant="plan"/);
+});
+
+test('task sheet waiting: shows the wait, and offers other open tasks to wait on', () => {
+  const other = mk('other', 'today');
+  const done = completeTask(mk('finished', 'today'), now);
+  const task = mk('t', 'week');
+  const picking = taskSheet(task, sheetCtx([task, other, done], { waitPick: true }));
+  assert.match(picking, /data-action="sheet-wait-task" data-id="other"/);
+  assert.doesNotMatch(picking, /data-action="sheet-wait-task" data-id="(t|finished)"/);
+  const waiting = waitOnItem(task, 'other', [task, other], now);
+  const html = taskSheet(waiting, sheetCtx([waiting, other]));
+  assert.match(html, /data-action="sheet-wait"[^>]*>⏳ other/);
+  assert.doesNotMatch(html, /data-action="sheet-wait-pick"/);
+});
+
+test('contexts sheet lists emoji and name inputs with remove, plus add', () => {
+  const html = contextsSheet(DEFAULT_CONTEXTS.slice(0, 2));
+  assert.equal((html.match(/name="emoji"/g) ?? []).length, 2);
+  assert.match(html, /name="name" value="Phone"/);
+  assert.match(html, /data-action="ctx-remove" data-index="1"/);
+  assert.match(html, /data-action="ctx-add"/);
+});

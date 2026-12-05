@@ -103,3 +103,17 @@ test('finished, dropped and discarded items get no follow-up', () => {
   ];
   assert.deepEqual(followUpsDue(items, day(8)).map((i) => i.id), ['open', 'kept', 'inbox']);
 });
+
+test('only live waiters are released: open tasks, inbox or kept ideas', () => {
+  const on = (id, extra) => ({ ...extra, waitingOn: { type: 'item', id: 't', since: t0.toISOString() } });
+  const done = task('t', { state: 'done' });
+  const waiters = [
+    task('open', on('t')),
+    task('finished', on('t', { state: 'done' })),
+    task('gone', on('t', { state: 'dropped' })),
+    idea('inbox', on('t', { status: 'inbox' })),
+    idea('kept', on('t')),
+    idea('binned', on('t', { status: 'discarded' })),
+  ];
+  assert.deepEqual(releasedNow([...waiters, done]).map((i) => i.id), ['open', 'inbox', 'kept']);
+});
