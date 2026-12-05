@@ -8,6 +8,7 @@ import * as views from './views.js';
 import * as capture from './capture.js';
 import * as ink from './ink.js';
 import { seedPages } from './inspiration-seed.js';
+import { migrateItems, settingsNeedsContexts } from './migrate.js';
 import { createMusicLibrary } from './music.js';
 import { createPlayer, PLAYER_ICONS } from './player.js';
 
@@ -106,10 +107,10 @@ function settings() {
 
 function housekeeping() {
   const now = new Date();
-  for (const parked of model.autoPark(items(), now)) save(parked);
-  // Only the one actually shown is marked as offered, so none is parked unseen.
-  const [shown] = model.missedReminders(items(), now);
-  if (shown && shown.missedOfferedOn === null) save(model.markOffered(shown, now));
+  // Settings first: they read the old tags before the items lose them.
+  const withContexts = settingsNeedsContexts(settings(), items(), now);
+  if (withContexts) save(withContexts);
+  for (const migrated of migrateItems(items(), now)) save(migrated);
   for (const page of seedPages(store.all(), now, model.newPage)) save(page);
 }
 

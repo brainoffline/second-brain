@@ -1,0 +1,142 @@
+process.env.TZ = 'Europe/London';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { migrateItems, settingsNeedsContexts } from '../js/migrate.js';
+import { newItem, sortItem, newPage } from '../js/model.js';
+import { newIdea } from '../js/ideas.js';
+import { newTask } from '../js/tasks.js';
+import { DEFAULT_CONTEXTS, TAG_CONTEXTS } from '../js/contexts.js';
+
+const at = (y, mo, d, h = 10, mi = 0) => new Date(y, mo - 1, d, h, mi);
+const then = at(2026, 1, 1);
+const now = at(2026, 12, 5);
+const NOW = now.toISOString();
+const old = (extra = {}, id = 'a') => ({ ...newItem({ text: 'old text' }, then, id), ...extra });
+const oldTask = (extra = {}, id = 'a') => old({ kind: 'task', firstStep: 'step', ...extra }, id);
+const one = (item) => {
+  const out = migrateItems([item], now);
+  assert.equal(out.length, 1);
+  return out[0];
+};
+const ideaFields = (from, status, extra = {}) => ({
+  id: from.id, kind: 'idea', status, text: from.text, note: from.note ?? '', media: from.media,
+  contexts: [], urgent: null, important: null, projectId: null, waitingOn: null,
+  firstStep: from.firstStep, remindAt: from.remindAt, calendarEventId: from.calendarEventId,
+  createdAt: from.createdAt, updatedAt: NOW, ...extra,
+});
+
+test('inbox becomes an idea in the inbox', () => {
+  const item = old({ tag: 'money' });
+  assert.deepEqual(one(item), ideaFields(item, 'inbox', { contexts: ['money'] }));
+});
+
+test('note becomes a kept idea', () => {
+  const item = old({ kind: 'note' });
+  assert.deepEqual(one(item), ideaFields(item, 'kept'));
+});
+
+test('link becomes a kept idea with its url, title and note', () => {
+  const item = { ...sortItem(old({ text: 'example.com' }), 'link', then), text: 'Example', note: 'read later' };
+  assert.deepEqual(one(item), ideaFields(item, 'kept', { url: 'https://example.com/', text: 'Example', note: 'read later' }));
+});
+
+test('discarded becomes a discarded idea, keeping a url if it had one', () => {
+  const plain = old({ kind: 'discarded' });
+  assert.deepEqual(one(plain), ideaFields(plain, 'discarded'));
+  const link = { ...sortItem(old({ text: 'example.com' }), 'link', then), kind: 'discarded' };
+  assert.equal(one(link).url, 'https://example.com/');
+  assert.equal(one(link).status, 'discarded');
+});
+
+test('a later task becomes an open task with the new fields', () => {
+  const item = oldTask({ tag: 'work', calendarEventId: 'ev1', missedOfferedOn: '2026-01-02' });
+  assert.deepEqual(one(item), {
+    id: 'a', kind: 'task', text: 'old text', firstStep: 'step', media: null, state: 'open',
+    timeframe: 'week', timeframeSetAt: NOW, urgent: true, urgentIsGuess: true, important: null,
+    sourceIdeaId: null, projectId: null, waitingOn: null, contexts: ['work'],
+    remindAt: null, calendarEventId: 'ev1', doneAt: null,
+    createdAt: item.createdAt, updatedAt: NOW,
+  });
+});
+
+test('a done task stays done and keeps when it was done', () => {
+  const item = oldTask({ state: 'done', updatedAt: at(2026, 3, 3).toISOString() });
+  const out = one(item);
+  assert.equal(out.state, 'done');
+  assert.equal(out.doneAt, at(2026, 3, 3).toISOString());
+  const already = one({ ...item, doneAt: at(2026, 2, 2).toISOString() });
+  assert.equal(already.doneAt, at(2026, 2, 2).toISOString());
+});
+
+test('task timeframe comes from markedNow or the reminder', () => {
+  const tf = (extra) => one(oldTask(extra)).timeframe;
+  const urgent = (extra) => one(oldTask(extra)).urgent;
+  assert.equal(tf({ markedNow: true }), 'today');
+  assert.equal(tf({ markedNow: true, remindAt: at(2027, 6, 1).toISOString() }), 'today');
+  assert.equal(tf({ remindAt: at(2026, 12, 5, 18).toISOString() }), 'today');
+  assert.equal(tf({ remindAt: at(2026, 12, 5, 8).toISOString() }), 'today');
+  assert.equal(tf({ remindAt: at(2026, 12, 9).toISOString() }), 'week');
+  assert.equal(tf({ remindAt: at(2026, 12, 20).toISOString() }), 'month');
+  assert.equal(urgent({ remindAt: at(2026, 12, 20).toISOString() }), false);
+  assert.equal(tf({ remindAt: at(2027, 6, 1).toISOString() }), 'week');
+  assert.equal(tf({ remindAt: at(2026, 11, 1).toISOString() }), 'week');
+  assert.equal(tf({}), 'week');
+  assert.equal(one(oldTask({ markedNow: true })).markedNow, undefined);
+});
+
+test('unknown or empty tags give no contexts', () => {
+  assert.deepEqual(one(old({ tag: '' })).contexts, []);
+  assert.deepEqual(one(old({ tag: 'garden' })).contexts, []);
+  assert.deepEqual(one(oldTask({ tag: undefined })).contexts, []);
+});
+
+test('inspiration, settings, project and new items are untouched', () => {
+  const page = { ...newPage({ title: 'p', body: 'b' }, then, 'p'), card: { tone: 1 } };
+  const settings = { id: 'settings', kind: 'settings', updatedAt: then.toISOString() };
+  const project = { id: 'pr', kind: 'project', name: 'P', emoji: '🌱', goal: '', status: 'active' };
+  const idea = newIdea({ text: 'i' }, then, 'i');
+  const task = newTask({ text: 't', timeframe: 'month' }, then, 't');
+  assert.deepEqual(migrateItems([page, settings, project, idea, task], now), []);
+});
+
+test('migration is idempotent', () => {
+  const all = [old({}, 'a'), old({ kind: 'note' }, 'b'), oldTask({}, 'c'), old({ kind: 'discarded' }, 'd')];
+  const first = migrateItems(all, now);
+  assert.equal(first.length, 4);
+  assert.deepEqual(migrateItems(first, at(2026, 12, 6)), []);
+});
+
+test('an old item synced in later is migrated on the next pass', () => {
+  const first = migrateItems([old({}, 'a')], now);
+  const later = at(2026, 12, 6);
+  const out = migrateItems([...first, oldTask({}, 'b')], later);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].id, 'b');
+  assert.equal(out[0].timeframeSetAt, later.toISOString());
+});
+
+test('media and ink survive', () => {
+  const media = { type: 'drawing', file: 'media/a.png', ink: { strokes: [[1, 2, 3]], width: 300 } };
+  const item = old({ media });
+  assert.deepEqual(one(item).media, media);
+  assert.deepEqual(one(oldTask({ media })).media, media);
+});
+
+test('inputs are not mutated', () => {
+  const item = oldTask({ tag: 'home', markedNow: true });
+  const copy = structuredClone(item);
+  migrateItems([item], now);
+  assert.deepEqual(item, copy);
+});
+
+test('settings gain contexts once', () => {
+  const settings = { id: 'settings', kind: 'settings', musicFolder: 'm', updatedAt: then.toISOString() };
+  const items = [old({ tag: 'money' }, 'a'), oldTask({ tag: 'home' }, 'b'), old({ tag: 'health' }, 'c'), old({ tag: 'money' }, 'd')];
+  const next = settingsNeedsContexts(settings, items, now);
+  assert.deepEqual(next, {
+    ...settings, updatedAt: NOW,
+    contexts: [...DEFAULT_CONTEXTS, TAG_CONTEXTS.money, TAG_CONTEXTS.health],
+  });
+  assert.equal(settingsNeedsContexts(next, items, now), null);
+  assert.deepEqual(settingsNeedsContexts(settings, [], now).contexts, [...DEFAULT_CONTEXTS]);
+});
