@@ -549,3 +549,15 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* celebrations */
+.cel-layer { position: fixed; inset: 0; pointer-events: none; z-index: 9999; overflow: hidden; }
+.cel-fade {
+  position: absolute; inset: 0; opacity: 0;
+  background: radial-gradient(circle at 50% 50%, var(--accent, #7c9cff), transparent 80%);
+  animation: cel-fade 600ms ease-in-out both;
+}
+@keyframes cel-fade { 0% { opacity: 0; } 50% { opacity: 0.25; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .cel-layer .cel-fade { animation: cel-fade 600ms ease-in-out both !important; }
+}
