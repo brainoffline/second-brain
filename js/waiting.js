@@ -29,8 +29,10 @@ export function waitOnItem(item, otherId, items, now) {
 
 export const stopWaiting = (item, now) => withWaiting(item, null, now);
 
+// Only a target that is here and finished releases: a missing one may simply not
+// have synced to this device yet, so the item keeps waiting (stop it by hand).
 function isReleased(target) {
-  if (!target) return true;
+  if (!target) return false;
   if (target.kind === 'idea') return target.status === 'discarded';
   return target.state === 'done' || target.state === 'dropped';
 }

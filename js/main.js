@@ -802,10 +802,13 @@ function showContextsSheet() {
 
 function saveContexts() {
   readContextRows();
-  const kept = contextRows.filter((c) => c.name);
-  // Existing contexts keep their ids; new ones get one from their name.
-  let list = kept.filter((c) => c.id).map(({ id, emoji, name }) => ({ id, emoji: emoji || '🏷️', name }));
-  for (const c of kept.filter((r) => !r.id)) list = addContext(list, { emoji: c.emoji || '🏷️', name: c.name });
+  // Existing contexts keep their ids, and their old name if it was blanked
+  // (removing is only by ✕); new rows get an id from their name, blank ones are skipped.
+  const before = contextList(settings());
+  let list = contextRows.filter((c) => c.id).map(({ id, emoji, name }) => ({
+    id, emoji: emoji || '🏷️', name: name || before.find((c) => c.id === id)?.name || id,
+  }));
+  for (const c of contextRows.filter((r) => !r.id && r.name)) list = addContext(list, { emoji: c.emoji || '🏷️', name: c.name });
   // A user action, so a settings item may be made here if none exists yet.
   store.save({ ...settings(), contexts: list, updatedAt: new Date().toISOString() }).catch(() => toast(STORAGE_FULL));
   if (state.tasksContext && !list.some((c) => c.id === state.tasksContext)) state.tasksContext = null;

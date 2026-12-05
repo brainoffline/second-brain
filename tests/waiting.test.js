@@ -40,9 +40,11 @@ test('waiting on a task is released when it is done', () => {
   assert.equal(isWaiting(waitOnExternal(idea('z'), 'x', t0), []), true);
 });
 
-test('waiting on a deleted item counts as released', () => {
+test('a missing target keeps waiting (it may not have synced yet); discarded or dropped releases', () => {
   const w = (id) => idea('a', { waitingOn: { type: 'item', id, since: t0.toISOString() } });
-  assert.equal(isWaiting(w('gone'), []), false);
+  assert.equal(isWaiting(w('gone'), []), true);
+  assert.deepEqual(releasedNow([w('gone')]), []);
+  assert.deepEqual(releasedNow([w('t'), task('t', { state: 'dropped' })]).map((i) => i.id), ['a']);
   assert.equal(isWaiting(w('i'), [idea('i', { status: 'discarded' })]), false);
   assert.equal(isWaiting(w('t'), [task('t', { state: 'dropped' })]), false);
 });

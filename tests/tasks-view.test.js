@@ -130,3 +130,13 @@ test('contexts sheet lists emoji and name inputs with remove, plus add', () => {
   assert.match(html, /data-action="ctx-remove" data-index="1"/);
   assert.match(html, /data-action="ctx-add"/);
 });
+
+test('Tasks never shows the let-go card (Today and the Grid do)', () => {
+  const meh = placeOnGrid(newTask({ text: 'meh', timeframe: 'someday' }, new Date(2026, 10, 1), 'meh'), 'drop', new Date(2026, 10, 1));
+  assert.doesNotMatch(tasksScreen([meh], now, ctx), /data-action="let-go"/);
+  assert.match(today([meh], now, ctx), /data-action="let-go"/);
+});
+
+test('contexts sheet emoji input allows 16 characters', () => {
+  assert.match(contextsSheet(DEFAULT_CONTEXTS.slice(0, 1)), /name="emoji"[^>]*maxlength="16"/);
+});

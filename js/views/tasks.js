@@ -54,14 +54,15 @@ export function letGoCard(item) {
   </section>`;
 }
 
-// One card at a time: still-want (oldest first), then follow-up, then let-go.
-function nextCard(items, now) {
+// One card at a time: still-want (oldest first), then follow-up, then let-go
+// (letGo: false on Tasks — that nudge belongs to Today and the Grid).
+function nextCard(items, now, { letGo = true } = {}) {
   const stale = [...expiredTasks(items, now)].sort(byTimeframeSetAt)[0];
   if (stale) return stillWantCard(stale, now);
   const waiting = followUpsDue(items, now)[0];
   if (waiting) return followUpCard(waiting, items, now);
-  const letGo = letGoNudges(items, now)[0];
-  return letGo ? letGoCard(letGo) : '';
+  const nudge = letGo && letGoNudges(items, now)[0];
+  return nudge ? letGoCard(nudge) : '';
 }
 
 function contextEmojis(task, contexts) {
@@ -160,7 +161,7 @@ export function tasksScreen(items, now, { context = null, contexts = [], mode = 
     group('Waiting', waiting, items, now, contexts),
     ...TIMEFRAMES.map((tf) => group(TIMEFRAME_LABEL[tf], groups[tf], items, now, contexts)),
   ].join('');
-  return `${top}${nextCard(items, now)}${body || `<p class="empty">No open tasks${context ? ' here' : ''}.</p>`}`;
+  return `${top}${nextCard(items, now, { letGo: false })}${body || `<p class="empty">No open tasks${context ? ' here' : ''}.</p>`}`;
 }
 
 // ---------- task sheet ----------
@@ -223,7 +224,7 @@ export function contextsSheet(rows) {
     <h2>Contexts</h2>
     <ul class="ctx-rows">${rows.map((c, i) => `
       <li class="ctx-row">
-        <input name="emoji" class="ctx-emoji" value="${esc(c.emoji)}" autocomplete="off" aria-label="Emoji" maxlength="8">
+        <input name="emoji" class="ctx-emoji" value="${esc(c.emoji)}" autocomplete="off" aria-label="Emoji" maxlength="16">
         <input name="name" value="${esc(c.name)}" autocomplete="off" aria-label="Name" placeholder="Name">
         <button type="button" class="ctx-remove" data-action="ctx-remove" data-index="${i}" aria-label="Remove ${esc(c.name || 'this context')}">✕</button>
       </li>`).join('')}
