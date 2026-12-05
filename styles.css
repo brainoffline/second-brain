@@ -1227,12 +1227,12 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 
 /* wave */
 .cel-wave-body {
-  left: -300px; width: 300px; height: 72px; border-radius: 60px 0 0 60px / 36px 0 0 36px;
+  width: 300px; height: 72px; border-radius: 60px 0 0 60px / 36px 0 0 36px;
   background: linear-gradient(90deg, transparent, rgba(70,160,235,0.55) 60%, rgba(70,160,235,0.85));
   opacity: 0; animation: cel-wave-roll 1000ms cubic-bezier(.4,.1,.6,1) both;
 }
-.cel-wave-crest { left: -300px; font-size: 64px; line-height: 1; margin: -32px 0 0 230px; opacity: 0; animation: cel-wave-roll 1000ms cubic-bezier(.4,.1,.6,1) both; }
-.cel-wave-bubble { left: -300px; font-size: 14px; line-height: 1; margin-left: 140px; opacity: 0; animation: cel-wave-roll 800ms var(--del) cubic-bezier(.4,.1,.6,1) both; }
+.cel-wave-crest { font-size: 64px; line-height: 1; margin: -32px 0 0 230px; opacity: 0; animation: cel-wave-roll 1000ms cubic-bezier(.4,.1,.6,1) both; }
+.cel-wave-bubble { font-size: 14px; line-height: 1; margin-left: 140px; opacity: 0; animation: cel-wave-roll 800ms var(--del) cubic-bezier(.4,.1,.6,1) both; }
 @keyframes cel-wave-roll {
   0% { opacity: 0; transform: translateX(0); }
   10% { opacity: 1; }

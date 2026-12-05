@@ -17,7 +17,7 @@ export default {
     s.add('cel-rabbit-band', null, null, {}, '', act);
     s.add('cel-rabbit-brim', null, null, {}, '', act);
     [[-46, -50], [48, -58], [-30, -86], [34, -92]].forEach(([dx, dy], i) => {
-      s.add('cel-rabbit-spark', x + dx, o.y + dy, { del: `${520 + i * 90}ms` }, '✨');
+      s.add('cel-rabbit-spark', x + dx, o.y + dy, { del: `${500 + i * 70}ms` }, '✨');
     });
     return s.done;
   },
