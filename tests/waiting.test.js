@@ -90,3 +90,16 @@ test('waiting label shows what and days, or the target text', () => {
   assert.equal(waitingLabel(b, [task('t', { text: 'Choose dates' })], day(2)), 'Choose dates');
   assert.equal(waitingLabel(b, [], day(2)), 'Removed item');
 });
+
+test('finished, dropped and discarded items get no follow-up', () => {
+  const w = { type: 'external', what: 'parts', since: t0.toISOString(), followUpDays: 7 };
+  const items = [
+    task('open', { waitingOn: w }),
+    task('done', { state: 'done', waitingOn: w }),
+    task('dropped', { state: 'dropped', waitingOn: w }),
+    idea('kept', { waitingOn: w }),
+    idea('inbox', { status: 'inbox', waitingOn: w }),
+    idea('binned', { status: 'discarded', waitingOn: w }),
+  ];
+  assert.deepEqual(followUpsDue(items, day(8)).map((i) => i.id), ['open', 'kept', 'inbox']);
+});

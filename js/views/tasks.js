@@ -107,7 +107,7 @@ export function pickSheet(task) {
     ${mediaHtml(task)}
     <div class="actions">
       <button class="btn btn-strong" data-action="task-done" data-id="${esc(task.id)}" data-close>Done</button>
-      <button class="btn" data-action="pick">Another one</button>
+      <button class="btn" data-action="pick" data-not="${esc(task.id)}">Another one</button>
       <button class="btn btn-quiet" data-action="close">Not now</button>
     </div>
   </div>`;

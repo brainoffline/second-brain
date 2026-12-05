@@ -104,9 +104,11 @@ export function answerStillWant(task, choice, now) {
   return task.remindAt && new Date(task.remindAt) < now ? { ...next, remindAt: null } : next;
 }
 
-export function pickOne(items, now, rng = Math.random) {
+// notId: the task already showing; skipped when there is another to pick.
+export function pickOne(items, now, rng = Math.random, notId = null) {
   const today = todayTasks(items, now);
-  return today.length ? today[Math.floor(rng() * today.length)] : null;
+  const choices = today.length > 1 ? today.filter((t) => t.id !== notId) : today;
+  return choices.length ? choices[Math.floor(rng() * choices.length)] : null;
 }
 
 export function taskSourceIdea(task, items) {

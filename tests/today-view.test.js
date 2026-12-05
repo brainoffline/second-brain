@@ -71,3 +71,11 @@ test('six tabs in order and a search button in the header', () => {
   const head = header({ svg: '' }, at(2026, 12, 5), '');
   assert.match(head, /data-action="search-open" aria-label="Search"/);
 });
+
+test('no follow-up card for a finished or dropped task', async () => {
+  const { completeTask, dropTask } = await import('../js/tasks.js');
+  const waiting = waitOnExternal(mk('w', 'someday', at(2026, 12, 1)), 'parts', at(2026, 12, 1));
+  const later = at(2026, 12, 20);
+  assert.doesNotMatch(today([completeTask(waiting, later)], later, {}), /data-action="follow-up"/);
+  assert.doesNotMatch(today([dropTask(waiting, later)], later, {}), /data-action="follow-up"/);
+});

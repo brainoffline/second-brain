@@ -47,11 +47,15 @@ export const releasedNow = (items) =>
 
 const daysSince = (since, now) => Math.max(0, Math.floor((now - new Date(since)) / DAY_MS));
 
+// Only live items are chased: open tasks, and ideas in the inbox or library.
+const isLive = (i) => (i.kind === 'task' ? i.state === 'open' : i.kind === 'idea' && (i.status === 'inbox' || i.status === 'kept'));
+
 export function followUpsDue(items, now) {
   const today = localDay(now);
   return items.filter((i) => {
     const w = i.waitingOn;
     return w?.type === 'external'
+      && isLive(i)
       && daysSince(w.since, now) >= w.followUpDays
       && i.followUpOfferedOn !== today;
   });

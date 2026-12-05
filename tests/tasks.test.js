@@ -207,3 +207,11 @@ test('waiting tasks leave today and the doable lists', () => {
   assert.equal(expiredTasks([w], at(2026, 1, 20)).length, 0);
   assert.equal(pickOne([w], now), null);
 });
+
+test('pick one avoids the task already showing when there is another', () => {
+  const now = at(2026, 1, 5);
+  const x = mk('today', now, {}, 'x');
+  const y = mk('today', now, {}, 'y');
+  for (const r of [0, 0.5, 0.99]) assert.equal(pickOne([x, y], now, () => r, 'x').id, 'y');
+  assert.equal(pickOne([x], now, () => 0, 'x').id, 'x', 'the only task can still be picked');
+});

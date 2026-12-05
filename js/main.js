@@ -626,8 +626,8 @@ const actions = {
     else save(next);
     if (el.dataset.choice === 'drop') toast('Let go');
   },
-  pick() {
-    const item = tasks.pickOne(items(), new Date());
+  pick(el) {
+    const item = tasks.pickOne(items(), new Date(), Math.random, el.dataset.not ?? null);
     if (!item) { toast('Nothing to pick from yet'); return; }
     sheet.open(taskViews.pickSheet(item));
   },
