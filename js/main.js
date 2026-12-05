@@ -7,6 +7,7 @@ import { dailyTheme } from './art.js';
 import * as views from './views.js';
 import * as taskViews from './views/tasks.js';
 import * as tasks from './tasks.js';
+import * as ideas from './ideas.js';
 import { resolveFollowUp } from './waiting.js';
 import { answerLetGo } from './grid.js';
 import { contextList } from './contexts.js';
@@ -221,7 +222,7 @@ function render() {
       links: () => views.links(all, state.linkQuery),
       music: () => views.music(musicViewState()),
     }[state.view]();
-    app.innerHTML = `${views.header(theme, now, statusLine())}${views.captureBar()}<main>${view}</main>${views.bottomNav(state.view, all)}`;
+    app.innerHTML = `${views.header(theme, now, statusLine())}${['today', 'inbox'].includes(state.view) ? views.captureBar() : ''}<main>${view}</main>${views.bottomNav(state.view, all)}`;
     resolveMedia(app);
   });
 }
@@ -328,9 +329,9 @@ function openLinkSheet(existing, prefill = {}) {
     const fields = { url, title: form.title.value, note: form.note.value };
     const now = new Date();
     const latest = existing ? store.get(existing.id) ?? existing : null;
-    save(latest ? model.updateLink(latest, fields, now) : model.newLink(fields, now, crypto.randomUUID()));
+    save(latest ? model.updateLink(latest, fields, now) : ideas.newIdea({ url, text: fields.title, note: fields.note }, now, crypto.randomUUID()));
     sheet.close();
-    toast(existing ? 'Link saved' : 'Saved to Links');
+    toast(existing ? 'Link saved' : 'Saved to inbox');
   });
 }
 
@@ -342,9 +343,9 @@ function handleShare() {
   history.replaceState({}, '', location.pathname);
   const url = model.normalizeUrl(params.get('url') || params.get('text') || '');
   const title = params.get('title') || '';
-  if (url) { state.view = 'links'; render(); openLinkSheet(null, { url, title }); return; }
+  if (url) { save(ideas.newIdea({ url, text: title }, new Date(), crypto.randomUUID())); state.view = 'inbox'; render(); toast('Saved to inbox'); return; }
   const text = [title, params.get('text')].filter(Boolean).join(' — ');
-  if (text) { save(model.newItem({ text }, new Date(), crypto.randomUUID())); toast('Saved to inbox'); }
+  if (text) { save(ideas.newIdea({ text }, new Date(), crypto.randomUUID())); state.view = 'inbox'; render(); toast('Saved to inbox'); }
 }
 
 async function runCapture(kind) {
@@ -373,22 +374,23 @@ async function runCapture(kind) {
       return;
     }
   }
-  // Typed or pasted nothing but a web address: that's a link.
-  if (!media && !result.remindAt && !result.asTask && model.isJustUrl(result.text)) {
-    save(model.newLink({ url: model.normalizeUrl(result.text) }, now, id));
-    toast('Saved to Links');
+  // Typed or pasted nothing but a web address: that's a link idea.
+  const idea = ideas.newIdea(
+    !media && model.isJustUrl(result.text) ? { url: result.text } : { text: result.text, media },
+    now, id,
+  );
+  if (!result.asTask) {
+    save(idea);
+    toast('Saved to inbox');
     return;
   }
-  let item = model.newItem({ text: result.text, media, remindAt: result.remindAt }, now, id);
-  if (result.asTask && item.kind !== 'task') item = model.sortItem(item, 'task', now);
-  // New shape straight away, so a reminder is queued for an open task.
-  if (item.kind === 'task') item = migrateItems([item], now)[0] ?? item;
-  if (item.kind === 'task') {
-    if (!saveTask(item, null)) toast('Task saved');
-  } else {
-    save(item);
-    toast('Saved to inbox');
-  }
+  save(ideas.keepIdea(idea, now));
+  const timeframe = result.remindAt ? tasks.timeframeFromReminder(result.remindAt, now) : result.timeframe ?? 'today';
+  const task = tasks.newTask(
+    { text: result.text, sourceIdeaId: idea.id, timeframe, remindAt: result.remindAt },
+    now, crypto.randomUUID(),
+  );
+  if (!saveTask(task, null)) toast('Task saved');
 }
 
 // ---------- actions ----------

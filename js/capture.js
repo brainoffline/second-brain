@@ -5,6 +5,7 @@
 import { reminderPicker } from './views.js';
 import { openInkEditor } from './ink-editor.js';
 import { serialize } from './ink.js';
+import { TIMEFRAMES, TIMEFRAME_LABEL } from './tasks.js';
 
 
 const toIso = (local) => (local ? new Date(local).toISOString() : null);
@@ -25,6 +26,12 @@ export function captureText(sheet, now) {
         <label class="field"><span class="field-label">What's on your mind?</span>
           <input name="text" autocomplete="off" enterkeyhint="done" placeholder="Book car service"></label>
         ${reminderPicker(now, null)}
+        <div class="field" data-timeframes hidden>
+          <span class="field-label">When?</span>
+          <div class="chips">
+            ${TIMEFRAMES.map((t) => `<button type="button" class="chip${t === 'today' ? ' on' : ''}" data-timeframe="${t}" aria-pressed="${t === 'today'}">${TIMEFRAME_LABEL[t]}</button>`).join('')}
+          </div>
+        </div>
         <div class="actions">
           <button class="btn btn-strong" type="submit" name="as" value="inbox">Save</button>
           <button class="btn" type="submit" name="as" value="task">Save as task</button>
@@ -35,14 +42,35 @@ export function captureText(sheet, now) {
     const form = body.querySelector('form');
     form.querySelector('input[name="text"]').focus();
     form.querySelector('[data-cancel]').addEventListener('click', () => { sheet.close(); resolve(null); });
+    // "Save as task" without a reminder first asks "When?", then saves.
+    const timeframes = form.querySelector('[data-timeframes]');
+    let timeframe = 'today';
+    let taskMode = false;
+    const syncTimeframes = () => { timeframes.hidden = !taskMode || Boolean(form.remindAt.value); };
+    form.querySelectorAll('[data-timeframe]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        timeframe = chip.dataset.timeframe;
+        form.querySelectorAll('[data-timeframe]').forEach((c) => {
+          c.classList.toggle('on', c === chip);
+          c.setAttribute('aria-pressed', String(c === chip));
+        });
+      });
+    });
+    form.querySelectorAll('[data-remind]').forEach((chip) => chip.addEventListener('click', syncTimeframes));
+    form.remindAt.addEventListener('input', syncTimeframes);
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       const text = form.text.value.trim();
       if (!text) { form.text.focus(); return; }
       const remindAt = toIso(form.remindAt.value);
-      const asTask = event.submitter?.value === 'task' || Boolean(remindAt);
+      const wantsTask = event.submitter?.value === 'task';
+      if (wantsTask && !remindAt && !taskMode) { taskMode = true; syncTimeframes(); return; }
       sheet.close();
-      resolve({ text, blob: null, mediaType: null, remindAt, asTask });
+      resolve({
+        text, blob: null, mediaType: null, remindAt,
+        asTask: wantsTask || Boolean(remindAt),
+        timeframe: remindAt ? null : timeframe,
+      });
     });
   });
 }
