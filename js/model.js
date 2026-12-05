@@ -43,8 +43,39 @@ export function newItem({ text = '', media = null, remindAt = null } = {}, now, 
 export function sortItem(item, choice, now) {
   if (choice === 'task') return stamp(item, { kind: 'task', state: 'later' }, now);
   if (choice === 'note') return stamp(item, { kind: 'note' }, now);
+  if (choice === 'inspiration') return stamp(item, { kind: 'inspiration', body: item.body ?? '' }, now);
   if (choice === 'discard') return stamp(item, { kind: 'discarded' }, now);
   throw new Error(`Unknown sort choice: ${choice}`);
+}
+
+// ---------- inspiration pages ----------
+// A page is an item of kind 'inspiration': `text` is its title, `body` its
+// lightly formatted page. Captures sorted here keep their photo or drawing.
+
+export function newPage({ title = '', body = '' }, now, id) {
+  return { ...newItem({ text: title }, now, id), kind: 'inspiration', body };
+}
+
+export function updatePage(item, { title, body }, now) {
+  return stamp(item, { text: title, body }, now);
+}
+
+// Oldest first, so the pages read like a book in the order they were added.
+export function inspirationPages(items) {
+  return items
+    .filter((i) => i.kind === 'inspiration')
+    .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id.localeCompare(b.id)));
+}
+
+export function randomPage(items, rng = Math.random, notId = null) {
+  const pages = inspirationPages(items);
+  const choices = pages.length > 1 ? pages.filter((p) => p.id !== notId) : pages;
+  return choices.length ? choices[Math.floor(rng() * choices.length)] : null;
+}
+
+// A drawing edited again: new title and new picture files.
+export function updateDrawing(item, { text, media }, now) {
+  return stamp(item, { text, media }, now);
 }
 
 export function updateTask(item, patch, now) {

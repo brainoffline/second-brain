@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   newItem, sortItem, updateTask, nowList, missedReminders, resolveMissed,
-  markOffered, autoPark, pickOne, localDay,
+  markOffered, autoPark, pickOne, localDay, updateDrawing,
+  newPage, updatePage, inspirationPages, randomPage,
 } from '../js/model.js';
 
 const NOW = new Date(2026, 11, 4, 9, 0, 0); // Fri 4 Dec 2026, 09:00 local
@@ -175,4 +176,38 @@ test('housekeeping changes keep updatedAt, so a stale device cannot beat a newer
   const [parked] = autoPark([{ ...offered, missedOfferedOn: '2026-12-03' }], NOW);
   assert.equal(parked.updatedAt, iso(1, 9));
   assert.equal(resolveMissed(stale, 'later', NOW).updatedAt, NOW.toISOString(), 'a choice by the person does stamp');
+});
+
+test('updateDrawing swaps the title and picture and keeps everything else', () => {
+  const media = { type: 'drawing', file: 'a.png', ink: 'a.ink.json' };
+  const item = sortItem(newItem({ text: 'sketch', media }, NOW, 'd1'), 'note', NOW);
+  const later = at(5, 10);
+  const next = updateDrawing(item, { text: 'better', media: { ...media, file: 'b.png' } }, later);
+  assert.equal(next.text, 'better');
+  assert.equal(next.media.file, 'b.png');
+  assert.equal(next.kind, 'note');
+  assert.equal(next.updatedAt, later.toISOString());
+  assert.equal(item.text, 'sketch', 'original untouched');
+});
+
+test('inspiration pages: create, edit, order and sort a capture into them', () => {
+  const p1 = newPage({ title: 'First', body: '# Hi' }, at(1), 'p1');
+  assert.equal(p1.kind, 'inspiration');
+  assert.equal(p1.text, 'First');
+  assert.equal(p1.body, '# Hi');
+  const p2 = newPage({ title: 'Second' }, at(3), 'p2');
+  const edited = updatePage(p1, { title: 'First!', body: 'new' }, at(4));
+  assert.equal(edited.text, 'First!');
+  assert.equal(edited.createdAt, p1.createdAt, 'editing keeps its place');
+  const photo = sortItem(newItem({ text: 'quote photo', media: { type: 'photo', file: 'q.jpg' } }, at(2), 'c1'), 'inspiration', at(2));
+  assert.equal(photo.kind, 'inspiration');
+  assert.equal(photo.body, '');
+  assert.deepEqual(inspirationPages([p2, task(), edited, photo]).map((p) => p.id), ['p1', 'c1', 'p2']);
+});
+
+test('random page never repeats the one showing when there is a choice', () => {
+  const pages = [newPage({ title: 'a' }, at(1), 'a'), newPage({ title: 'b' }, at(2), 'b')];
+  for (const r of [0, 0.5, 0.99]) assert.equal(randomPage(pages, () => r, 'a').id, 'b');
+  assert.equal(randomPage(pages.slice(0, 1), () => 0, 'a').id, 'a');
+  assert.equal(randomPage([], () => 0), null);
 });

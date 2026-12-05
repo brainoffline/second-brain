@@ -6,6 +6,10 @@ import { createLocalBackend } from './backends/local.js';
 import { dailyTheme } from './art.js';
 import * as views from './views.js';
 import * as capture from './capture.js';
+import * as ink from './ink.js';
+import { seedPages } from './inspiration-seed.js';
+import { createMusicLibrary } from './music.js';
+import { createPlayer, PLAYER_ICONS } from './player.js';
 
 const SETTINGS_ID = 'settings';
 const app = document.getElementById('app');
@@ -18,6 +22,10 @@ let store;
 let msAuth = null;
 let reminders = null; // { set, clear, connect, hasToken }
 let theme;
+let library = null; // OneDrive music
+let player = null;
+// Music view state: the folder path being browsed and its listing.
+const music = { path: [], listing: null, loading: false, error: null, cache: new Map() };
 
 // ---------- small UI helpers ----------
 
@@ -102,6 +110,7 @@ function housekeeping() {
   // Only the one actually shown is marked as offered, so none is parked unseen.
   const [shown] = model.missedReminders(items(), now);
   if (shown && shown.missedOfferedOn === null) save(model.markOffered(shown, now));
+  for (const page of seedPages(store.all(), now, model.newPage)) save(page);
 }
 
 // ---------- reminders (Google Calendar) ----------
@@ -197,6 +206,8 @@ function render() {
       inbox: () => views.inbox(all),
       later: () => views.later(all, now),
       notes: () => views.notes(all),
+      inspire: () => views.inspire(all),
+      music: () => views.music(musicViewState()),
     }[state.view]();
     app.innerHTML = `${views.header(theme, now, statusLine())}${views.captureBar()}<main>${view}</main>${views.bottomNav(state.view, all)}`;
     resolveMedia(app);
@@ -224,6 +235,71 @@ const DENIED = {
 };
 const EXT = { 'audio/mp4': 'm4a', 'audio/webm': 'webm', 'image/png': 'png', 'image/jpeg': 'jpg', 'image/heic': 'heic', 'image/heif': 'heic', 'image/webp': 'webp', 'image/gif': 'gif' };
 
+// Saves the picture/recording, and for drawings the strokes beside it.
+async function storeCaptureFiles(result, base) {
+  const type = result.blob.type.split(';')[0];
+  const media = { type: result.mediaType, file: `${base}.${EXT[type] ?? 'bin'}` };
+  if (result.ink) {
+    media.ink = `${base}.ink.json`;
+    await store.saveMedia(media.ink, new Blob([result.ink], { type: 'application/json' }));
+  }
+  await store.saveMedia(media.file, result.blob);
+  return media;
+}
+
+// A stored file as a Blob, from this device or from OneDrive.
+async function mediaBlob(file) {
+  const got = await store.mediaUrl(file, (blob) => blob);
+  if (got instanceof Blob) return got;
+  if (!got) throw new Error(`missing ${file}`);
+  const response = await fetch(got);
+  if (!response.ok) throw new Error(`could not load ${file}`);
+  return response.blob();
+}
+
+async function editDrawing(id) {
+  const item = store.get(id);
+  if (item?.media?.type !== 'drawing') return;
+  const initial = { title: item.text };
+  const objectUrls = [];
+  const urlFor = async (file) => {
+    const url = URL.createObjectURL(await mediaBlob(file));
+    objectUrls.push(url);
+    return url;
+  };
+  try {
+    if (item.media.ink) {
+      const saved = ink.deserialize(await (await mediaBlob(item.media.ink)).text());
+      initial.strokes = saved.strokes;
+      if (saved.background) initial.background = { ...saved.background, url: await urlFor(saved.background.file) };
+    } else {
+      // Drawn before strokes were kept: the old picture becomes the bottom layer.
+      initial.background = { file: item.media.file, url: await urlFor(item.media.file) };
+    }
+  } catch {
+    toast('Could not open this drawing. Check the connection and try again.');
+    return;
+  }
+  const result = await capture.captureDrawing(sheet, initial);
+  objectUrls.forEach((url) => URL.revokeObjectURL(url));
+  if (!result) return;
+  let media = null;
+  if (result.blob) {
+    try {
+      // New file names, so no device shows a stale copy of the old picture.
+      media = await storeCaptureFiles(result, `${id}-${Date.now().toString(36)}`);
+    } catch {
+      toast(STORAGE_FULL);
+      return;
+    }
+  }
+  const latest = store.get(id) ?? item;
+  const next = model.updateDrawing(latest, { text: result.text, media }, new Date());
+  if (next.kind === 'task') saveTask(next, latest);
+  else save(next);
+  toast('Drawing saved');
+}
+
 async function runCapture(kind) {
   let result;
   try {
@@ -231,7 +307,7 @@ async function runCapture(kind) {
     if (kind === 'type') result = await capture.captureText(sheet, now);
     if (kind === 'audio') result = await capture.captureAudio(sheet);
     if (kind === 'photo') result = await capture.capturePhoto();
-    if (kind === 'draw') result = await capture.captureDrawing(sheet, theme.palette.accents);
+    if (kind === 'draw') result = await capture.captureDrawing(sheet);
   } catch (error) {
     sheet.close();
     toast(error?.code === 'denied' ? DENIED[kind] ?? 'That is switched off on this device.' : 'This device cannot do that here. The other ways in still work.');
@@ -242,11 +318,8 @@ async function runCapture(kind) {
   const id = crypto.randomUUID();
   let media = null;
   if (result.blob) {
-    const type = result.blob.type.split(';')[0];
-    const file = `${id}.${EXT[type] ?? 'bin'}`;
-    media = { type: result.mediaType, file };
     try {
-      await store.saveMedia(file, result.blob);
+      media = await storeCaptureFiles(result, id);
     } catch {
       toast(STORAGE_FULL);
       return;
@@ -305,12 +378,195 @@ function openNewTime(id) {
   });
 }
 
+// ---------- music ----------
+
+const musicFolder = () => settings().musicFolder ?? null;
+
+function musicViewState() {
+  return {
+    signedIn: Boolean(msAuth?.isSignedIn()),
+    folder: musicFolder(),
+    path: music.path,
+    listing: music.listing,
+    loading: music.loading,
+    error: music.error,
+    nowId: player?.track?.id ?? null,
+    playing: player?.playing ?? false,
+    shuffle: player?.shuffle ?? false,
+    repeat: player?.repeat ?? 'off',
+    icons: PLAYER_ICONS,
+  };
+}
+
+const musicErrorKind = (error) => (error?.code === 'scope' ? 'scope' : error?.code === 'auth' ? 'auth' : 'other');
+
+async function showMusicFolder(path) {
+  music.path = path;
+  const here = path[path.length - 1];
+  music.error = null;
+  music.listing = music.cache.get(here.id) ?? null;
+  if (music.listing) { render(); return; }
+  music.loading = true;
+  render();
+  try {
+    const listing = await library.listFolder(here);
+    music.cache.set(here.id, listing);
+    if (music.path[music.path.length - 1]?.id === here.id) music.listing = listing;
+  } catch (error) {
+    music.error = musicErrorKind(error);
+  }
+  music.loading = false;
+  render();
+}
+
+function ensureMusic() {
+  const folder = musicFolder();
+  if (!library || !folder || !msAuth?.isSignedIn()) return;
+  if (music.path[0]?.id !== folder.id) showMusicFolder([folder]);
+  else if (!music.listing && !music.loading) showMusicFolder(music.path);
+}
+
+function openFolderPicker() {
+  const picker = { path: [{ driveId: null, id: null, name: 'OneDrive' }], folders: [], songs: 0, loading: true, error: '' };
+  const show = () => sheet.open(views.folderPicker(picker));
+  const go = async (path) => {
+    picker.path = path;
+    picker.loading = true;
+    picker.error = '';
+    show();
+    const here = path[path.length - 1];
+    try {
+      const { folders, tracks } = await library.listFolder(here.id ? here : null);
+      picker.folders = folders;
+      picker.songs = tracks.length;
+    } catch (error) {
+      if (musicErrorKind(error) !== 'other') { sheet.close(); music.error = musicErrorKind(error); render(); return; }
+      picker.error = 'Could not reach OneDrive. Check the connection and try again.';
+    }
+    picker.loading = false;
+    if (overlay.querySelector('.picker')) show();
+  };
+  openFolderPicker.go = go;
+  openFolderPicker.picker = picker;
+  go(picker.path);
+}
+
+async function playAll(shuffle) {
+  const here = music.path[music.path.length - 1];
+  if (!here) return;
+  toast('Gathering songs…');
+  try {
+    const tracks = music.listing?.folders.length ? await library.allTracks(here) : music.listing?.tracks ?? [];
+    if (!tracks.length) { toast('No songs here'); return; }
+    if (shuffle !== player.shuffle) player.toggleShuffle();
+    player.playTracks(tracks, { start: shuffle ? Math.floor(Math.random() * tracks.length) : 0, shuffle });
+  } catch (error) {
+    music.error = musicErrorKind(error);
+    render();
+  }
+}
+
+function setUpMusic() {
+  if (!msAuth) return;
+  library = createMusicLibrary({ getToken: () => msAuth.getToken() });
+  player = createPlayer({
+    library,
+    onChange: () => { if (state.view === 'music') render(); },
+    onError: (error) => {
+      const kind = musicErrorKind(error);
+      if (kind !== 'other') { music.error = kind; render(); toast('OneDrive needs you to sign in again to play music'); return; }
+      toast(error?.message === 'This song could not be played' ? 'That song could not be played. Skipping it.' : 'Could not reach OneDrive for that song');
+    },
+  });
+}
+
+// ---------- inspiration pages ----------
+
+function openPage(id) {
+  const page = store.get(id);
+  if (!page || page.kind !== 'inspiration') return;
+  const body = sheet.open(views.pageSheet(page, items()));
+  body.scrollTop = 0;
+}
+
+function editPage(id) {
+  const existing = id ? store.get(id) : null;
+  const body = sheet.open(views.pageEditSheet(existing));
+  const form = body.querySelector('form');
+  if (!existing) form.title.focus();
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const title = form.title.value.trim();
+    const text = form.body.value.replace(/\s+$/, '');
+    if (!title && !text && !existing?.media) { form.title.focus(); return; }
+    const now = new Date();
+    const page = existing
+      ? model.updatePage(store.get(existing.id) ?? existing, { title, body: text }, now)
+      : model.newPage({ title, body: text }, now, crypto.randomUUID());
+    save(page);
+    if (state.view !== 'inspire' && !existing) state.view = 'inspire';
+    openPage(page.id);
+    toast('Page saved');
+  });
+}
+
 const actions = {
-  nav(el) { state.view = el.dataset.view; state.showAllNow = false; window.scrollTo(0, 0); render(); },
+  nav(el) {
+    state.view = el.dataset.view;
+    state.showAllNow = false;
+    window.scrollTo(0, 0);
+    if (state.view === 'music') ensureMusic();
+    render();
+  },
+  'music-choose'() { if (library) openFolderPicker(); },
+  'picker-open'(el) {
+    const { picker, go } = openFolderPicker;
+    go([...picker.path, { driveId: el.dataset.drive, id: el.dataset.id, name: el.dataset.name }]);
+  },
+  'picker-crumb'(el) {
+    const { picker, go } = openFolderPicker;
+    go(picker.path.slice(0, Number(el.dataset.index) + 1));
+  },
+  'picker-use'() {
+    const here = openFolderPicker.picker.path.at(-1);
+    if (!here?.id) return;
+    const folder = { driveId: here.driveId, id: here.id, name: here.name };
+    store.save({ ...settings(), musicFolder: folder, updatedAt: new Date().toISOString() }).catch(() => toast(STORAGE_FULL));
+    sheet.close();
+    music.cache.clear();
+    showMusicFolder([folder]);
+    toast(`Music folder: ${folder.name}`);
+  },
+  'music-open'(el) { showMusicFolder([...music.path, { driveId: el.dataset.drive, id: el.dataset.id, name: el.dataset.name }]); },
+  'music-crumb'(el) { showMusicFolder(music.path.slice(0, Number(el.dataset.index) + 1)); },
+  'music-retry'() { music.cache.delete(music.path.at(-1)?.id); showMusicFolder(music.path); },
+  'music-play'(el) {
+    const tracks = music.listing?.tracks ?? [];
+    player?.playTracks(tracks, { start: Number(el.dataset.index) });
+  },
+  'music-all'(el) { playAll('shuffle' in el.dataset); },
+  'music-shuffle'() { player?.toggleShuffle(); },
+  'music-repeat'() { player?.cycleRepeat(); },
   capture(el) { runCapture(el.dataset.kind); },
   close() { sheet.close(); },
   'now-more'() { state.showAllNow = true; render(); },
   'task-open'(el) { openTask(el.dataset.id); },
+  'page-open'(el) { if (el.dataset.id) openPage(el.dataset.id); },
+  'page-new'() { editPage(null); },
+  'page-edit'(el) { editPage(el.dataset.id); },
+  'page-random'(el) {
+    const page = model.randomPage(items(), Math.random, el.dataset.not ?? null);
+    if (page) openPage(page.id);
+  },
+  'page-delete'(el) {
+    const page = store.get(el.dataset.id);
+    // eslint-disable-next-line no-alert
+    if (!page || !window.confirm(`Delete "${page.text || 'this page'}"?`)) return;
+    save(model.sortItem(page, 'discard', new Date()));
+    sheet.close();
+    toast('Page deleted');
+  },
+  'drawing-edit'(el, event) { event.preventDefault(); editDrawing(el.dataset.id); },
   'task-now'(el) {
     const item = store.get(el.dataset.id);
     save(model.updateTask(item, { markedNow: true }, new Date()));
@@ -326,7 +582,7 @@ const actions = {
   sort(el) {
     const item = store.get(el.dataset.id);
     save(model.sortItem(item, el.dataset.choice, new Date()));
-    toast({ task: 'Added to Later', note: 'Kept as a note', discard: 'Discarded' }[el.dataset.choice]);
+    toast({ task: 'Added to Later', note: 'Kept as a note', inspiration: 'Added to Inspiration', discard: 'Discarded' }[el.dataset.choice]);
   },
   'missed-newtime'(el) { openNewTime(el.dataset.id); },
   'missed-later'(el) {
@@ -431,8 +687,12 @@ async function setUpReminders() {
 async function boot() {
   applyTheme();
   const backend = await chooseBackend();
-  store = createStore({ backend, cache });
+  // Other open tabs or windows of the app hear about every save.
+  const tabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel('secondbrain-store') : null;
+  store = createStore({ backend, cache, announce: () => tabs?.postMessage('changed') });
   await store.load();
+  setUpMusic();
+  if (tabs) tabs.onmessage = () => store.refresh?.().catch(() => {});
   await setUpReminders();
   store.onChange(render);
   render();
@@ -443,7 +703,7 @@ async function boot() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     if (dailyTheme(model.localDay(new Date())).svg !== theme.svg) applyTheme();
-    syncNow();
+    Promise.resolve(store.refresh?.()).catch(() => {}).then(syncNow);
   });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 }

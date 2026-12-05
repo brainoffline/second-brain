@@ -27,7 +27,7 @@ function env({ search = '', tokenReplies = [] } = {}) {
 
 const TOKENS = { access_token: 'AT1', refresh_token: 'RT1', expires_in: 3600 };
 
-test('signIn redirects to the Microsoft consumer sign-in with PKCE and the folder-only scope', async () => {
+test('signIn redirects to the Microsoft consumer sign-in with PKCE, its own folder read-write and the rest read-only', async () => {
   const { auth, location, storage } = env();
   await auth.signIn();
   const url = new URL(location.assigned);
@@ -35,7 +35,7 @@ test('signIn redirects to the Microsoft consumer sign-in with PKCE and the folde
   assert.equal(url.searchParams.get('client_id'), 'CLIENT');
   assert.equal(url.searchParams.get('response_type'), 'code');
   assert.equal(url.searchParams.get('redirect_uri'), 'https://example.github.io/brain/');
-  assert.equal(url.searchParams.get('scope'), 'Files.ReadWrite.AppFolder offline_access');
+  assert.equal(url.searchParams.get('scope'), 'Files.ReadWrite.AppFolder Files.Read offline_access');
   assert.equal(url.searchParams.get('code_challenge_method'), 'S256');
   assert.ok(url.searchParams.get('code_challenge').length >= 43);
   assert.equal(url.searchParams.get('state'), storage.getItem('ms.state'));

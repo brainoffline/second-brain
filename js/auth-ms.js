@@ -2,7 +2,9 @@
 // with PKCE, done as a full-page redirect. No secret, no library.
 
 const AUTHORITY = 'https://login.microsoftonline.com/consumers/oauth2/v2.0';
-const SCOPE = 'Files.ReadWrite.AppFolder offline_access';
+// Read-write only inside the app's own folder; read-only elsewhere, so the
+// music player can stream songs from the person's own folders.
+const SCOPE = 'Files.ReadWrite.AppFolder Files.Read offline_access';
 const EXPIRY_MARGIN_MS = 60_000;
 
 const base64url = (bytes) =>

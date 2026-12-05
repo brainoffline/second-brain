@@ -1,7 +1,8 @@
 // HTML builders. Pure: state in, markup out. Events are wired in main.js
 // through data-action attributes.
 
-import { nowList, laterList, missedReminders, localDay } from './model.js';
+import { nowList, laterList, missedReminders, localDay, inspirationPages } from './model.js';
+import { renderPage, pageSnippet } from './page.js';
 
 export const esc = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,6 +22,10 @@ export const ICONS = {
   later: icon('<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/>'),
   notes: icon('<path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7"/>'),
   check: icon('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  inspire: icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>'),
+  music: icon('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'),
+  folder: icon('<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H10l2 2h7.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>'),
+  plus: icon('<path d="M12 5v14M5 12h14"/>'),
   star: icon('<path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/>'),
 };
 
@@ -42,7 +47,11 @@ export function mediaHtml(item) {
   if (!item.media) return '';
   const file = esc(item.media.file);
   if (item.media.type === 'audio') return `<audio class="media" controls preload="none" data-media="${file}"></audio>`;
-  return `<img class="media" alt="${item.media.type === 'drawing' ? 'Drawing' : 'Photo'}" data-media="${file}">`;
+  if (item.media.type === 'drawing') {
+    return `<button type="button" class="media-edit" data-action="drawing-edit" data-id="${esc(item.id)}" aria-label="Edit drawing">
+      <img class="media" alt="Drawing" data-media="${file}"><span class="media-edit-tag">Edit</span></button>`;
+  }
+  return `<img class="media" alt="Photo" data-media="${file}">`;
 }
 
 const itemTitle = (item) =>
@@ -145,6 +154,7 @@ export function inbox(items) {
       <div class="actions">
         <button class="btn btn-strong" data-action="sort" data-choice="task" data-id="${esc(item.id)}">Task</button>
         <button class="btn" data-action="sort" data-choice="note" data-id="${esc(item.id)}">Note</button>
+        <button class="btn" data-action="sort" data-choice="inspiration" data-id="${esc(item.id)}">Inspire</button>
         <button class="btn btn-quiet" data-action="sort" data-choice="discard" data-id="${esc(item.id)}">Discard</button>
       </div>
     </li>`).join('')}</ul></section>`;
@@ -175,7 +185,153 @@ export function bottomNav(view, items) {
     <button class="tab${view === id ? ' active' : ''}" data-action="nav" data-view="${id}" ${view === id ? 'aria-current="page"' : ''}>
       ${ICONS[id]}<span>${label}</span>${id === 'inbox' && inboxCount ? '<i class="dot"></i>' : ''}
     </button>`;
-  return `<nav class="tabs" aria-label="Sections">${tab('home', 'Home')}${tab('inbox', 'Inbox')}${tab('later', 'Later')}${tab('notes', 'Notes')}</nav>`;
+  return `<nav class="tabs" aria-label="Sections">${tab('home', 'Home')}${tab('inbox', 'Inbox')}${tab('later', 'Later')}${tab('notes', 'Notes')}${tab('inspire', 'Inspire')}${tab('music', 'Music')}</nav>`;
+}
+
+export function inspire(items) {
+  const pages = inspirationPages(items);
+  const top = `
+    <div class="inspire-actions">
+      ${pages.length ? `<button class="pick" data-action="page-random">${ICONS.inspire}<span>Inspire me</span></button>` : ''}
+      <button class="btn" data-action="page-new">${ICONS.plus}<span>New page</span></button>
+    </div>`;
+  if (!pages.length) {
+    return `<section><h2>Inspiration</h2>${top}<p class="empty">One-page things worth coming back to. Add a page, or send a capture here from the Inbox.</p></section>`;
+  }
+  return `<section><h2>Inspiration</h2>${top}<ul class="list page-list">${pages.map((page, i) => `
+    <li class="row page-row page-${i % 4}">
+      <button class="row-main" data-action="page-open" data-id="${esc(page.id)}">
+        <span class="row-title">${esc(page.text) || '<span class="muted">Untitled page</span>'}</span>
+        ${page.body ? `<span class="row-sub">${esc(pageSnippet(page.body))}</span>` : ''}
+        ${page.media ? `<span class="row-sub">${{ audio: 'Voice note', photo: 'Photo', drawing: 'Drawing' }[page.media.type] ?? ''}</span>` : ''}
+      </button>
+    </li>`).join('')}</ul></section>`;
+}
+
+export function pageSheet(page, items) {
+  const pages = inspirationPages(items);
+  const at = pages.findIndex((p) => p.id === page.id);
+  const prev = pages[at - 1];
+  const next = pages[at + 1];
+  return `
+  <div class="sheet-body page-sheet">
+    <article class="page">
+      <h1>${esc(page.text) || 'Untitled page'}</h1>
+      ${mediaHtml(page)}
+      ${renderPage(page.body)}
+    </article>
+    <div class="page-nav">
+      <button class="btn" data-action="page-open" data-id="${esc(prev?.id ?? '')}" ${prev ? '' : 'disabled'} aria-label="Previous page">‹</button>
+      <span class="muted">${at + 1} of ${pages.length}</span>
+      <button class="btn" data-action="page-open" data-id="${esc(next?.id ?? '')}" ${next ? '' : 'disabled'} aria-label="Next page">›</button>
+    </div>
+    <div class="actions">
+      <button class="btn btn-strong" data-action="close">Close</button>
+      <button class="btn" data-action="page-edit" data-id="${esc(page.id)}">Edit</button>
+      ${pages.length > 1 ? `<button class="btn btn-quiet" data-action="page-random" data-not="${esc(page.id)}">Another one</button>` : ''}
+    </div>
+  </div>`;
+}
+
+export function pageEditSheet(page) {
+  return `
+  <form class="sheet-body" data-form="page" data-id="${esc(page?.id ?? '')}">
+    <label class="field"><span class="field-label">Title</span>
+      <input name="title" value="${esc(page?.text ?? '')}" autocomplete="off" placeholder="What is this page?"></label>
+    ${page ? mediaHtml(page) : ''}
+    <label class="field"><span class="field-label">Page</span>
+      <textarea name="body" rows="14" placeholder="Write it in your own words.">${esc(page?.body ?? '')}</textarea></label>
+    <details class="hint">
+      <summary>Formatting</summary>
+      <p><code># Heading</code> · <code>- bullet</code> · <code>1. numbered</code> · <code>**bold**</code> · <code>*italic*</code> · <code>&gt; quote</code> · <code>---</code> line. A blank line starts a new paragraph.</p>
+    </details>
+    <div class="actions">
+      <button class="btn btn-strong" type="submit">Save</button>
+      <button class="btn btn-quiet" type="button" data-action="close">Cancel</button>
+      ${page ? `<button class="btn btn-quiet btn-danger" type="button" data-action="page-delete" data-id="${esc(page.id)}">Delete page</button>` : ''}
+    </div>
+  </form>`;
+}
+
+// ---------- music ----------
+
+const mmss = (s) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
+
+function crumbs(path, action) {
+  if (path.length < 2) return '';
+  return `<nav class="crumbs" aria-label="Folder path">${path.map((f, i) => (i === path.length - 1
+    ? `<span aria-current="location">${esc(f.name)}</span>`
+    : `<button class="link" data-action="${action}" data-index="${i}">${esc(f.name)}</button><span class="muted">›</span>`)).join('')}</nav>`;
+}
+
+// m: { signedIn, folder, path, listing, loading, error, nowId, playing, shuffle, repeat, icons }
+export function music(m) {
+  const head = '<h2>Music</h2>';
+  if (!m.signedIn) {
+    return `<section>${head}<p class="empty">Sign in to OneDrive to play the music you keep there.</p>
+      <div class="actions"><button class="btn btn-strong" data-action="ms-signin">Sign in to OneDrive</button></div></section>`;
+  }
+  if (m.error === 'scope' || m.error === 'auth') {
+    return `<section>${head}<p class="empty">To play your music, Second Brain needs to read your OneDrive files. It can only read them — it can't change or delete anything outside its own folder.</p>
+      <div class="actions"><button class="btn btn-strong" data-action="ms-signin">Allow and sign in again</button></div></section>`;
+  }
+  if (!m.folder) {
+    return `<section>${head}<p class="empty">Choose the OneDrive folder that holds your music. Songs play straight from OneDrive — nothing is downloaded to this device.</p>
+      <div class="actions"><button class="btn btn-strong" data-action="music-choose">${ICONS.folder}<span>Choose music folder</span></button></div></section>`;
+  }
+  const here = m.path[m.path.length - 1] ?? m.folder;
+  const list = m.listing;
+  const songs = list?.tracks ?? [];
+  const sub = list?.folders ?? [];
+  const toggles = `
+    <button class="chip${m.shuffle ? ' on' : ''}" data-action="music-shuffle" aria-pressed="${m.shuffle}">${m.icons.shuffle}<span>Shuffle</span></button>
+    <button class="chip${m.repeat !== 'off' ? ' on' : ''}" data-action="music-repeat" aria-label="Repeat: ${m.repeat}">${m.icons.repeat}<span>${{ off: 'Repeat', all: 'Repeat all', one: 'Repeat one' }[m.repeat]}</span></button>`;
+  return `
+  <section class="music">
+    <div class="music-head">
+      <h2>Music</h2>
+      <button class="link" data-action="music-choose">Change folder</button>
+    </div>
+    <div class="music-folder">${ICONS.folder}<span>${esc(here.name)}</span></div>
+    ${crumbs(m.path, 'music-crumb')}
+    <div class="music-play">
+      <button class="pick" data-action="music-all" ${list && (songs.length || sub.length) ? '' : 'disabled'}>${m.icons.play}<span>Play all</span></button>
+      <button class="btn" data-action="music-all" data-shuffle ${list && (songs.length || sub.length) ? '' : 'disabled'}>${m.icons.shuffle}<span>Shuffle all</span></button>
+    </div>
+    <div class="chips">${toggles}</div>
+    ${m.loading ? '<p class="empty">Loading from OneDrive…</p>' : ''}
+    ${m.error === 'other' ? `<p class="empty">Could not reach OneDrive. <button class="link" data-action="music-retry">Try again</button></p>` : ''}
+    ${sub.length ? `<ul class="list music-folders">${sub.map((f) => `
+      <li><button class="row music-sub" data-action="music-open" data-id="${esc(f.id)}" data-drive="${esc(f.driveId)}" data-name="${esc(f.name)}">
+        ${ICONS.folder}<span class="row-title">${esc(f.name)}</span><span class="row-sub">${f.count}</span></button></li>`).join('')}</ul>` : ''}
+    ${songs.length ? `<ol class="list tracks">${songs.map((t, i) => `
+      <li><button class="track${t.id === m.nowId ? ' now' : ''}" data-action="music-play" data-index="${i}" ${t.id === m.nowId ? 'aria-current="true"' : ''}>
+        <span class="track-no">${t.id === m.nowId && m.playing ? m.icons.play : i + 1}</span>
+        <span class="track-text"><span class="track-title">${esc(t.title)}</span>${t.artist ? `<span class="row-sub">${esc(t.artist)}</span>` : ''}</span>
+        <span class="track-time">${mmss(t.duration)}</span>
+      </button></li>`).join('')}</ol>` : ''}
+    ${list && !songs.length && !sub.length && !m.loading ? '<p class="empty">No songs in this folder.</p>' : ''}
+  </section>`;
+}
+
+// p: { path, folders, songs, loading, error }
+export function folderPicker(p) {
+  const here = p.path[p.path.length - 1];
+  return `
+  <div class="sheet-body picker">
+    <div class="card-label">Choose your music folder</div>
+    ${p.path.length > 1 ? crumbs(p.path, 'picker-crumb') : '<div class="music-folder">' + ICONS.folder + '<span>OneDrive</span></div>'}
+    ${p.loading ? '<p class="empty">Loading…</p>' : ''}
+    ${p.error ? `<p class="empty">${esc(p.error)}</p>` : ''}
+    ${!p.loading && !p.error ? `<ul class="list">${p.folders.map((f) => `
+      <li><button class="row music-sub" data-action="picker-open" data-id="${esc(f.id)}" data-drive="${esc(f.driveId)}" data-name="${esc(f.name)}">
+        ${ICONS.folder}<span class="row-title">${esc(f.name)}</span><span class="row-sub">${f.count}</span></button></li>`).join('') || '<li class="empty">No folders inside.</li>'}</ul>` : ''}
+    <p class="muted picker-count">${p.loading ? '' : `${p.songs} song${p.songs === 1 ? '' : 's'} directly in ${esc(here.name)}`}</p>
+    <div class="actions">
+      <button class="btn btn-strong" data-action="picker-use" ${p.path.length > 1 && !p.loading ? '' : 'disabled'}>Use this folder</button>
+      <button class="btn btn-quiet" data-action="close">Cancel</button>
+    </div>
+  </div>`;
 }
 
 export function reminderPicker(now, current) {

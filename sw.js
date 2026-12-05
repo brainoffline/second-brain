@@ -2,12 +2,12 @@
 // soon as there is a connection), with a short wait before falling back to
 // the saved copy on a bad connection.
 
-const CACHE = 'secondbrain-shell-v2';
+const CACHE = 'secondbrain-shell-v10';
 const WAIT_MS = 4000;
 const SHELL = [
-  './', 'index.html', 'styles.css', 'icon.svg', 'manifest.webmanifest',
+  './', 'index.html', 'styles.css', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
   'js/main.js', 'js/config.js', 'js/model.js', 'js/store.js', 'js/idb.js', 'js/art.js',
-  'js/views.js', 'js/capture.js', 'js/gcal.js', 'js/auth-ms.js', 'js/auth-google.js',
+  'js/views.js', 'js/capture.js', 'js/ink.js', 'js/ink-editor.js', 'js/page.js', 'js/inspiration-seed.js', 'js/music.js', 'js/player.js', 'js/gcal.js', 'js/auth-ms.js', 'js/auth-google.js',
   'js/backends/local.js', 'js/backends/onedrive.js',
 ];
 

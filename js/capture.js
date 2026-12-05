@@ -3,6 +3,9 @@
 // rejects with { code: 'denied' | 'unsupported' } when the device says no.
 
 import { reminderPicker } from './views.js';
+import { openInkEditor } from './ink-editor.js';
+import { serialize } from './ink.js';
+
 
 const toIso = (local) => (local ? new Date(local).toISOString() : null);
 
@@ -116,72 +119,17 @@ export function capturePhoto() {
   });
 }
 
-export function captureDrawing(sheet, colours) {
-  return new Promise((resolve) => {
-    const body = sheet.open(`
-      <div class="sheet-body draw-body">
-        <canvas class="pad" aria-label="Drawing area"></canvas>
-        <div class="swatches">
-          ${['#1c1b22', ...colours].map((c, i) => `<button class="swatch${i === 0 ? ' on' : ''}" data-colour="${c}" style="background:${c}" aria-label="Colour ${i + 1}"></button>`).join('')}
-        </div>
-        <div class="actions">
-          <button class="btn btn-strong" data-save>Save</button>
-          <button class="btn" data-clear>Clear</button>
-          <button class="btn btn-quiet" data-cancel>Cancel</button>
-        </div>
-      </div>`, () => resolve(null));
-    const canvas = body.querySelector('canvas');
-    const ratio = window.devicePixelRatio || 1;
-    const rect = canvas.getBoundingClientRect();
-    canvas.width = Math.round(rect.width * ratio);
-    canvas.height = Math.round(rect.height * ratio);
-    const ctx = canvas.getContext('2d');
-    ctx.scale(ratio, ratio);
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    const wipe = () => { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, rect.width, rect.height); };
-    wipe();
-    let colour = '#1c1b22';
-    let last = null;
-    let dirty = false;
-    const point = (event) => {
-      const box = canvas.getBoundingClientRect();
-      return { x: event.clientX - box.left, y: event.clientY - box.top, p: event.pressure || 0.5 };
-    };
-    canvas.addEventListener('pointerdown', (event) => {
-      canvas.setPointerCapture(event.pointerId);
-      last = point(event);
-    });
-    canvas.addEventListener('pointermove', (event) => {
-      if (!last) return;
-      const events = event.getCoalescedEvents?.() ?? [event];
-      for (const e of events.length ? events : [event]) {
-        const next = point(e);
-        ctx.strokeStyle = colour;
-        ctx.lineWidth = 1.5 + next.p * 5;
-        ctx.beginPath();
-        ctx.moveTo(last.x, last.y);
-        ctx.lineTo(next.x, next.y);
-        ctx.stroke();
-        last = next;
-        dirty = true;
-      }
-    });
-    const lift = () => { last = null; };
-    canvas.addEventListener('pointerup', lift);
-    canvas.addEventListener('pointercancel', lift);
-    body.querySelectorAll('.swatch').forEach((swatch) => swatch.addEventListener('click', () => {
-      colour = swatch.dataset.colour;
-      body.querySelectorAll('.swatch').forEach((s) => s.classList.toggle('on', s === swatch));
-    }));
-    body.querySelector('[data-clear]').addEventListener('click', () => { wipe(); dirty = false; });
-    body.querySelector('[data-cancel]').addEventListener('click', () => { sheet.close(); resolve(null); });
-    body.querySelector('[data-save]').addEventListener('click', () => {
-      if (!dirty) { sheet.close(); resolve(null); return; }
-      canvas.toBlob((blob) => {
-        sheet.close({ silent: true });
-        resolve({ text: '', blob, mediaType: 'drawing', remindAt: null, asTask: false });
-      }, 'image/png');
-    });
-  });
+// Full-screen ink page; the optional title becomes the note's text. `ink`
+// carries the strokes so the drawing can be opened and edited again.
+export async function captureDrawing(sheet, initial) {
+  const result = await openInkEditor(sheet, initial);
+  if (!result) return null;
+  return {
+    text: result.title,
+    blob: result.blob,
+    mediaType: result.blob ? 'drawing' : null,
+    ink: result.blob ? serialize(result.strokes, result.background) : null,
+    remindAt: null,
+    asTask: false,
+  };
 }

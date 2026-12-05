@@ -206,3 +206,62 @@ test('saveMedia returns once stored locally, without waiting for the network', a
   await within(store.saveMedia('m.png', 'BLOB'));
   assert.equal(store.pending(), 1);
 });
+
+// Two open tabs share one local cache but each keeps its own copy in memory.
+async function twoTabs() {
+  const backend = createMemoryBackend();
+  backend.failing = true; // offline, so nothing is settled by the server
+  const cache = createMapCache();
+  const a = createStore({ backend, cache });
+  const b = createStore({ backend, cache });
+  await a.load();
+  await b.load();
+  return { backend, cache, a, b };
+}
+
+test('a save in one tab does not wipe out an item saved in another tab', async () => {
+  const { cache, a, b } = await twoTabs();
+  await b.save(item('fromB', T1));
+  await a.save(item('fromA', T2));
+  const stored = await cache.get('items');
+  assert.deepEqual(Object.keys(stored).sort(), ['fromA', 'fromB']);
+  assert.ok(a.get('fromB'), 'the other tab learns about it too');
+  const queued = (await cache.get('outbox')).map((e) => e.id).sort();
+  assert.deepEqual(queued, ['fromA', 'fromB'], 'both still wait to upload');
+});
+
+test('a tab holding an older copy cannot overwrite a newer edit from another tab', async () => {
+  const { cache, a, b } = await twoTabs();
+  await a.save(item('x', T1, 'first'));
+  await b.refresh();
+  await b.save(item('x', T3, 'newest'));
+  await a.save(item('y', T2)); // a still holds the T1 copy of x in memory
+  assert.equal((await cache.get('items')).x.item.text, 'newest');
+  assert.equal(a.get('x').text, 'newest');
+});
+
+test('refresh picks up changes made in another tab and tells listeners', async () => {
+  const { a, b } = await twoTabs();
+  let told = 0;
+  a.onChange(() => { told += 1; });
+  await b.save(item('late', T1));
+  await a.refresh();
+  assert.ok(a.get('late'));
+  assert.ok(told >= 1);
+});
+
+test('an upload finished in one tab is not queued again by that tab', async () => {
+  const { backend, cache, a } = await twoTabs();
+  await a.save(item('z', T1));
+  backend.failing = false;
+  await a.sync();
+  assert.deepEqual(await cache.get('outbox'), []);
+});
+
+test('every write is announced to other tabs', async () => {
+  let heard = 0;
+  const store = createStore({ backend: createMemoryBackend(), cache: createMapCache(), announce: () => { heard += 1; } });
+  await store.load();
+  await store.save(item('a', T1));
+  assert.ok(heard >= 1);
+});

@@ -8,23 +8,84 @@ export function createMapCache() {
     async get(key) { return map.has(key) ? structuredClone(map.get(key)) : undefined; },
     async set(key, value) { map.set(key, structuredClone(value)); },
     async delete(key) { map.delete(key); },
+    // Read-modify-write as one step, so two tabs cannot interleave.
+    async update(key, fn) {
+      const next = fn(map.has(key) ? structuredClone(map.get(key)) : undefined);
+      map.set(key, structuredClone(next));
+      return structuredClone(next);
+    },
   };
 }
 
+const entryKey = (e) => (e.type === 'media' ? `media:${e.file}` : `item:${e.id}`);
+const newer = (x, y) => (x.item.updatedAt ?? '') > (y.item.updatedAt ?? '');
+
 const mediaKey = (file) => `media:${file}`;
 
-export function createStore({ backend, cache }) {
+// announce(): called after each write, so other open tabs can refresh().
+export function createStore({ backend, cache, announce = () => {} }) {
   let records = {}; // id -> { item, etag }
   let outbox = []; // [{ type: 'item', id } | { type: 'media', file }]
   const listeners = new Set();
   let chain = Promise.resolve();
 
+  let finished = new Set(); // outbox entries this tab settled since its last write
+
   const notify = () => listeners.forEach((fn) => fn());
+
+  // Another tab may have written since we last read. Take whatever it has
+  // that is newer than ours; never replace our record when ours wins, so
+  // the identity checks in sync() keep working.
+  function adoptItems(stored) {
+    let changed = false;
+    for (const [id, theirs] of Object.entries(stored ?? {})) {
+      const ours = records[id];
+      if (!ours || newer(theirs, ours)) {
+        records[id] = theirs;
+        changed = true;
+      } else if (!ours.etag && theirs.etag && theirs.item.updatedAt === ours.item.updatedAt) {
+        ours.etag = theirs.etag;
+      }
+    }
+    return changed;
+  }
+
+  function adoptOutbox(stored) {
+    const have = new Set(outbox.map(entryKey));
+    let changed = false;
+    for (const e of stored ?? []) {
+      const key = entryKey(e);
+      if (!have.has(key) && !finished.has(key)) {
+        outbox.push(e);
+        have.add(key);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  // Merge into what is stored instead of writing our copy over it.
   const persist = async () => {
-    await cache.set('items', records);
-    await cache.set('outbox', outbox);
+    let changed = false;
+    const done = finished;
+    finished = new Set();
+    await cache.update('items', (stored) => {
+      changed = adoptItems(stored) || changed;
+      return { ...stored, ...records };
+    });
+    await cache.update('outbox', (stored) => {
+      const before = new Set(outbox.map(entryKey));
+      const keep = (stored ?? []).filter((e) => !done.has(entryKey(e)) && !before.has(entryKey(e)));
+      for (const e of keep) { outbox.push(e); changed = true; }
+      return outbox;
+    });
+    announce();
+    if (changed) notify();
   };
-  const dequeue = (entry) => { outbox = outbox.filter((e) => e !== entry); };
+  const dequeue = (entry) => {
+    outbox = outbox.filter((e) => e !== entry);
+    finished.add(entryKey(entry));
+  };
   const isQueued = (id) => outbox.some((e) => e.type === 'item' && e.id === id);
 
   // Uploads one item. Returns false if the item was saved again while the
@@ -114,6 +175,13 @@ export function createStore({ backend, cache }) {
       records = (await cache.get('items')) ?? {};
       outbox = (await cache.get('outbox')) ?? [];
       notify();
+    },
+
+    // Pick up what other tabs have saved.
+    async refresh() {
+      const itemsChanged = adoptItems(await cache.get('items'));
+      const outboxChanged = adoptOutbox(await cache.get('outbox'));
+      if (itemsChanged || outboxChanged) notify();
     },
 
     all() {
