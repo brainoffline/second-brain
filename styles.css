@@ -93,7 +93,7 @@ h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 8px; le
   color: var(--ink-on-accent); font-size: 13px; font-weight: 600;
   transition: transform 0.12s ease;
 }
-.cap:active, .pick:active, .tile:active { transform: scale(0.96); }
+.cap:active, .pick:active { transform: scale(0.96); }
 .cap .icon { width: 26px; height: 26px; }
 .cap-type { background: var(--a2); }
 .cap-audio { background: var(--a1); }
@@ -136,7 +136,7 @@ h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 8px; le
 .task:nth-child(4n+4) .circle::before { border-color: var(--a4); }
 .circle:hover::before, .circle:active::before { background: var(--a2); border-color: var(--a2); }
 
-.inbox-row, .note-row { flex-direction: column; align-items: stretch; padding: 10px; }
+.inbox-row { flex-direction: column; align-items: stretch; padding: 10px; }
 
 .tag {
   font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px;
@@ -171,19 +171,6 @@ audio.media { background: none; height: 44px; }
   background: var(--day-bg); color: var(--day-ink); font-size: 17px; font-weight: 700;
   transition: transform 0.12s ease;
 }
-
-.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-.tile {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
-  padding: 12px 14px; border-radius: var(--radius); min-height: 72px;
-  color: var(--ink-on-accent); text-align: left; transition: transform 0.12s ease;
-}
-.tile span { font-size: 13px; font-weight: 600; }
-.tile b { font-size: 24px; line-height: 1; }
-.tile-0 { background: var(--a4); }
-.tile-1 { background: var(--a2); }
-.tile-2 { background: var(--a3); }
-.tile-3 { background: var(--day-bg); color: var(--day-ink); }
 
 .card { background: var(--surface); border: 2px solid var(--a3); border-radius: var(--radius); padding: 14px; }
 .card-label { font-size: 13px; font-weight: 600; color: var(--muted); }
@@ -368,12 +355,11 @@ textarea {
 .btn-danger { color: #c92a2a; }
 @media (prefers-color-scheme: dark) { .btn-danger { color: #ff8787; } }
 
-/* ---------- links ---------- */
+/* ---------- search, link capture and the Ideas library ---------- */
 
 .search { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .search .icon { color: var(--muted); width: 18px; height: 18px; }
 .search input { flex: 1; min-height: 46px; border: 0; background: none; font-size: 16px; outline: none; }
-.link-row { padding: 6px 8px 6px 6px; }
 .link-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 4px; color: inherit; text-decoration: none; min-height: 52px; }
 .link-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .link-text .row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -383,6 +369,19 @@ textarea {
   font-weight: 800; font-size: 18px; color: hsl(var(--hue) 55% 25%); background: hsl(var(--hue) 70% 85%);
 }
 @media (prefers-color-scheme: dark) { .site-badge { color: hsl(var(--hue) 70% 88%); background: hsl(var(--hue) 35% 30%); } }
+/* The row's open button lies over it; a link's title sits above that and opens the page. */
+.ideas > * + * { margin-top: 10px; }
+.idea-row { position: relative; min-height: 64px; }
+.idea-open { position: absolute; inset: 0; border-radius: inherit; }
+.idea-row .row-main { gap: 1px; }
+.idea-link { position: relative; z-index: 1; align-self: flex-start; max-width: 100%; color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.idea-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.idea-thumb { flex: none; width: 48px; height: 48px; border-radius: 10px; object-fit: cover; background: #ffffff; border: 1px solid var(--line); }
+.idea-list .kind-badge { background: var(--a2); }
+.idea-sheet .link-main { padding: 4px 0; }
+.idea-sheet textarea { min-height: 0; font-family: inherit; line-height: 1.4; }
+.from-mac { display: flex; flex-direction: column; gap: 6px; }
+.from-mac .ex { background: var(--page); color: var(--text); border: 1px solid var(--line); }
 .field-error { margin: -8px 0 0; color: #c92a2a; font-size: 14px; }
 @media (prefers-color-scheme: dark) { .field-error { color: #ff8787; } }
 

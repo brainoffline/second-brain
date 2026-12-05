@@ -120,10 +120,11 @@ export function pickSheet(task) {
 
 // ---------- Tasks tab ----------
 
-function contextFilter(context, contexts) {
+// action: the data-action of each chip ('tasks-context' or 'ideas-context').
+export function contextFilter(context, contexts, action = 'tasks-context') {
   const chip = (id, label, inner) => {
     const on = (context ?? '') === id;
-    return `<button type="button" class="chip ctx-only${on ? ' on' : ''}" data-action="tasks-context" data-context="${esc(id)}" aria-pressed="${on}" aria-label="${esc(label)}">${inner}</button>`;
+    return `<button type="button" class="chip ctx-only${on ? ' on' : ''}" data-action="${action}" data-context="${esc(id)}" aria-pressed="${on}" aria-label="${esc(label)}">${inner}</button>`;
   };
   return `
   <div class="tasks-filter">
@@ -152,7 +153,7 @@ function group(label, list, items, now, contexts) {
 
 const truncate = (text, n = 60) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
 
-// A chip is a task (opens its sheet) or an idea (a 💡 marker; ideas have no sheet yet).
+// A chip is a task or an idea (with a 💡 marker); tapping opens its sheet.
 // The ⋯ button is the keyboard and no-drag way to move it.
 function gridChip(item, extracted) {
   const id = esc(item.id);

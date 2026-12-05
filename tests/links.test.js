@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeUrl, isJustUrl, domainOf, newLink, updateLink, linkList, newItem } from '../js/model.js';
+import { normalizeUrl, isJustUrl, domainOf, newItem } from '../js/model.js';
 
 const at = (h) => new Date(2026, 11, 5, h);
 
@@ -29,21 +29,6 @@ test('only text that is just an address counts as a link capture', () => {
 test('domain drops www', () => {
   assert.equal(domainOf('https://www.example.com/x'), 'example.com');
   assert.equal(domainOf('nonsense'), '');
-});
-
-test('links are created, edited, searched and listed newest first', () => {
-  const a = newLink({ url: 'https://a.io/', title: ' Alpha ', note: 'design ideas' }, at(9), 'a');
-  assert.equal(a.kind, 'link');
-  assert.equal(a.text, 'Alpha');
-  const b = newLink({ url: 'https://recipes.example.com/soup' }, at(10), 'b');
-  const edited = updateLink(a, { url: 'https://a.io/new', title: 'Alpha 2', note: '' }, at(11));
-  assert.equal(edited.url, 'https://a.io/new');
-  assert.equal(edited.createdAt, a.createdAt);
-  const all = [a, b, newItem({ text: 'not a link' }, at(8), 'n')];
-  assert.deepEqual(linkList(all).map((l) => l.id), ['b', 'a']);
-  assert.deepEqual(linkList(all, 'DESIGN').map((l) => l.id), ['a']);
-  assert.deepEqual(linkList(all, 'soup recipes').map((l) => l.id), ['b']);
-  assert.deepEqual(linkList(all, 'nothing'), []);
 });
 
 test('an inbox item that is an address can be sorted into Links', async () => {

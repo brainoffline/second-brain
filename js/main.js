@@ -9,6 +9,7 @@ import * as taskViews from './views/tasks.js';
 import { dropTarget, moved } from './views/grid-drag.js';
 import * as processViews from './views/process.js';
 import * as projectViews from './views/projects.js';
+import * as ideaViews from './views/ideas.js';
 import * as tasks from './tasks.js';
 import * as ideas from './ideas.js';
 import { resolveFollowUp, waitOnExternal, waitOnItem, stopWaiting, waitingLabel, releasedNow } from './waiting.js';
@@ -29,7 +30,7 @@ const app = document.getElementById('app');
 const overlay = document.getElementById('overlay');
 const toastEl = document.getElementById('toast');
 
-const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', authProblem: false, googleNeeded: false, linkQuery: '' };
+const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', ideasShow: 'all', ideasContext: null, authProblem: false, googleNeeded: false };
 const cache = createIdbCache('secondbrain-cache');
 let store;
 let msAuth = null;
@@ -240,10 +241,8 @@ function render() {
       today: () => taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()) }),
       inbox: () => views.inbox(all, store.allExtracted()),
       tasks: () => taskViews.tasksScreen(all, now, { context: state.tasksContext, contexts: contextList(settings()), mode: state.tasksMode, extracted: store.allExtracted(), projectsHtml: projectViews.projectStrip(all) }),
-      ideas: () => views.comingSoon('Ideas'),
-      notes: () => views.notes(all),
+      ideas: () => ideaViews.ideasScreen(all, { show: state.ideasShow, context: state.ideasContext, contexts: contextList(settings()), extracted: store.allExtracted() }),
       inspire: () => views.inspire(all),
-      links: () => views.links(all, state.linkQuery),
       music: () => views.music(musicViewState()),
     }[state.view]();
     app.innerHTML = `${views.header(theme, now, statusLine())}${['today', 'inbox'].includes(state.view) ? views.captureBar() : ''}<main>${view}</main>${views.bottomNav(state.view, all)}`;
@@ -338,25 +337,22 @@ async function editDrawing(id) {
   toast('Drawing saved');
 }
 
-// ---------- links ----------
+// ---------- link capture ----------
 
-// Opens the link form. `prefill` comes from a share or a pasted address.
-function openLinkSheet(existing, prefill = {}) {
-  const body = sheet.open(views.linkSheet(existing, prefill));
+// The Link button: an address (with an optional name and note) becomes an inbox idea.
+function openLinkSheet() {
+  const body = sheet.open(views.linkSheet());
   const form = body.querySelector('form');
   const error = form.querySelector('[data-error]');
-  (prefill.url ? form.title : form.url).focus();
+  form.url.focus();
   form.url.addEventListener('input', () => { error.hidden = true; });
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const url = model.normalizeUrl(form.url.value);
     if (!url) { error.hidden = false; form.url.focus(); return; }
-    const fields = { url, title: form.title.value, note: form.note.value };
-    const now = new Date();
-    const latest = existing ? store.get(existing.id) ?? existing : null;
-    save(latest ? model.updateLink(latest, fields, now) : ideas.newIdea({ url, text: fields.title, note: fields.note }, now, crypto.randomUUID()));
+    save(ideas.newIdea({ url, text: form.title.value.trim(), note: form.note.value.trim() }, new Date(), crypto.randomUUID()));
     sheet.close();
-    toast(existing ? 'Link saved' : 'Saved to inbox');
+    toast('Saved to inbox');
   });
 }
 
@@ -374,7 +370,7 @@ function handleShare() {
 }
 
 async function runCapture(kind) {
-  if (kind === 'link') { openLinkSheet(null); return; }
+  if (kind === 'link') { openLinkSheet(); return; }
   let result;
   try {
     const now = new Date();
@@ -556,7 +552,8 @@ function editPage(id) {
 
 // One round through the inbox: the ideas as they were when it started, from
 // the one tapped. step: 'idea' | 'task' (its details) | 'end'.
-let processing = null; // { queue, index, step, draft, showProjects, skipped, shownId, shownAt }
+// library: a task made from one idea opened from the library or grid (not an inbox round).
+let processing = null; // { queue, index, step, draft, showProjects, skipped, shownId, shownAt, library, back }
 
 function startProcessing(fromId) {
   const list = ideas.inboxIdeas(items());
@@ -568,12 +565,14 @@ function startProcessing(fromId) {
 }
 
 const isInInbox = (id) => store.get(id)?.kind === 'idea' && store.get(id).status === 'inbox';
+const isLiveIdea = (id) => store.get(id)?.kind === 'idea' && ['inbox', 'kept'].includes(store.get(id).status);
 
 function currentIdea() {
   if (!processing) return null;
   const { queue } = processing;
   // Ideas sorted on another device since the round started are passed over.
-  while (processing.index < queue.length && !isInInbox(queue[processing.index])) processing.index += 1;
+  const usable = processing.library ? isLiveIdea : isInInbox;
+  while (processing.index < queue.length && !usable(queue[processing.index])) processing.index += 1;
   return processing.index < queue.length ? store.get(queue[processing.index]) : null;
 }
 
@@ -593,6 +592,7 @@ function paintProcessing(html, top) {
 function showProcessing({ top = false } = {}) {
   if (!processing) return;
   const idea = currentIdea();
+  if (!idea && processing.library) { processing = null; sheet.close(); return; }
   if (!idea) {
     processing.step = 'end';
     const left = [...processing.skipped].filter(isInInbox).length;
@@ -716,8 +716,28 @@ function saveTaskFromIdea() {
   // The task carries the wait from here, so the kept idea doesn't nudge as well.
   const kept = ideas.keepIdea(idea, now);
   save(kept.waitingOn?.type === 'external' ? stopWaiting(kept, now) : kept);
+  if (processing.library) {
+    const rect = overlay.querySelector('.process-task')?.getBoundingClientRect();
+    processing = null;
+    sheet.close(); // returns to where the idea was opened from
+    celebrator.small(rect);
+    if (!saveTask(task, null)) toast('Task saved');
+    return;
+  }
   saveTask(task, null);
   advance(true);
+}
+
+// "Make a task" from the idea sheet: the same task step as processing, for this one idea.
+function startIdeaTask(id, back) {
+  const idea = store.get(id);
+  if (!idea) return;
+  processing = {
+    queue: [id], index: 0, step: 'task', draft: processViews.taskDraft(idea, store.extracted(id)),
+    showProjects: false, skipped: new Set(), shownId: null, shownAt: null, library: true, back,
+  };
+  showProcessing({ top: true });
+  sheet.back = back; // Close and Save return to where the idea was opened from
 }
 
 // ---------- task sheet ----------
@@ -787,6 +807,60 @@ const WAIT_PROBLEM = {
   self: 'A task cannot wait on itself.',
   cycle: 'That task is already waiting on this one, so this one cannot wait on it.',
 };
+
+// ---------- idea sheet ----------
+
+let ideaSheetState = null; // { id, showProjects, waitPick, back }
+
+function openIdeaSheet(id, back = null) {
+  ideaSheetState = { id, showProjects: false, waitPick: false, back };
+  showIdeaSheet({ top: true });
+}
+
+const ideaIsLive = (idea) => idea?.kind === 'idea' && (idea.status === 'inbox' || idea.status === 'kept');
+
+// Paints in place when already open, so chip taps don't replay the entrance.
+function showIdeaSheet({ top = false } = {}) {
+  const idea = ideaSheetState && store.get(ideaSheetState.id);
+  if (!ideaIsLive(idea)) { ideaSheetState = null; sheet.close(); return; }
+  const all = items();
+  const html = ideaViews.ideaSheet(idea, {
+    items: all,
+    contexts: contextList(settings()),
+    projects: activeProjects(all),
+    now: new Date(),
+    extracted: store.extracted(idea.id),
+    showProjects: ideaSheetState.showProjects,
+    waitPick: ideaSheetState.waitPick,
+  });
+  const shown = overlay.querySelector('.sheet > .idea-sheet')?.parentElement;
+  const body = shown ?? sheet.open(html, () => { commitIdeaForm(); ideaSheetState = null; }, ideaSheetState.back);
+  if (shown) { body.innerHTML = html; resolveMedia(body); }
+  if (top) body.scrollTop = 0;
+  const form = body.querySelector('form');
+  form.addEventListener('submit', (event) => event.preventDefault());
+  form.addEventListener('change', commitIdeaForm);
+}
+
+// Text and note are kept as they change, and before anything else touches the idea.
+function commitIdeaForm() {
+  const form = overlay.querySelector('form.idea-sheet');
+  const idea = ideaSheetState && store.get(ideaSheetState.id);
+  if (!form || !ideaIsLive(idea)) return;
+  const patch = { text: form.text.value.trim(), note: form.note.value.trim() };
+  if (patch.text === (idea.text ?? '') && patch.note === (idea.note ?? '')) return;
+  save(ideas.editIdea(idea, patch, new Date()));
+}
+
+// A chip tap: fn(idea, now) returns the changed idea, or null for no change.
+function changeIdea(fn) {
+  commitIdeaForm();
+  const idea = ideaSheetState && store.get(ideaSheetState.id);
+  if (!ideaIsLive(idea)) return;
+  const next = fn(idea, new Date());
+  if (next) save(next);
+  showIdeaSheet();
+}
 
 // ---------- projects ----------
 
@@ -972,16 +1046,6 @@ const actions = {
   capture(el) { runCapture(el.dataset.kind); },
   close() { sheet.close(); },
   'search-open'() { toast('Search is coming'); },
-  'link-new'() { openLinkSheet(null); },
-  'link-edit'(el) { const link = store.get(el.dataset.id); if (link) openLinkSheet(link); },
-  'link-delete'(el) {
-    const link = store.get(el.dataset.id);
-    // eslint-disable-next-line no-alert
-    if (!link || !window.confirm(`Delete the link to ${model.domainOf(link.url)}?`)) return;
-    save(model.sortItem(link, 'discard', new Date()));
-    sheet.close();
-    toast('Link deleted');
-  },
   'page-open'(el) { if (el.dataset.id) openPage(el.dataset.id); },
   'page-edit'(el) { editPage(el.dataset.id); },
   'page-random'(el) {
@@ -996,7 +1060,14 @@ const actions = {
     sheet.close();
     toast('Page deleted');
   },
-  'drawing-edit'(el, event) { event.preventDefault(); editDrawing(el.dataset.id); },
+  async 'drawing-edit'(el, event) {
+    event.preventDefault();
+    // From the idea sheet, the sheet comes back once the editor closes.
+    const from = ideaSheetState?.id === el.dataset.id ? ideaSheetState : null;
+    if (from) commitIdeaForm();
+    await editDrawing(el.dataset.id);
+    if (from && ideaSheetState === from) openIdeaSheet(from.id, from.back);
+  },
   'task-done'(el, event) {
     const item = store.get(el.dataset.id);
     if (!item) return;
@@ -1023,7 +1094,66 @@ const actions = {
   },
   'tasks-context'(el) { state.tasksContext = el.dataset.context || null; render(); },
   'tasks-mode'(el) { state.tasksMode = el.dataset.mode; render(); },
-  'idea-open'() { toast('Ideas open here soon'); },
+  'idea-open'(el) {
+    const page = el.closest('.project-page');
+    openIdeaSheet(el.dataset.id, page ? () => openProject(page.dataset.id) : null);
+  },
+  'ideas-show'(el) { state.ideasShow = el.dataset.show; render(); },
+  'ideas-context'(el) { state.ideasContext = el.dataset.context || null; render(); },
+  'idea-ctx'(el) {
+    const id = el.dataset.id;
+    changeIdea((idea, now) => {
+      const list = idea.contexts ?? [];
+      return ideas.editIdea(idea, { contexts: list.includes(id) ? list.filter((c) => c !== id) : [...list, id] }, now);
+    });
+  },
+  'idea-grid'(el) {
+    const q = el.dataset.quadrant;
+    changeIdea((idea, now) => placeOnGrid(idea, quadrantOf(idea) === q ? null : q, now));
+  },
+  'idea-projects'() { if (!ideaSheetState) return; commitIdeaForm(); ideaSheetState.showProjects = !ideaSheetState.showProjects; showIdeaSheet(); },
+  'idea-project'(el) {
+    if (ideaSheetState) ideaSheetState.showProjects = false;
+    changeIdea((idea, now) => ideas.editIdea(idea, { projectId: idea.projectId === el.dataset.id ? null : el.dataset.id }, now));
+  },
+  'idea-wait'() {
+    const idea = ideaSheetState && store.get(ideaSheetState.id);
+    if (!idea) return;
+    if (idea.waitingOn) { changeIdea((i, now) => stopWaiting(i, now)); return; }
+    // eslint-disable-next-line no-alert
+    const answer = window.prompt('Waiting on what?', '')?.trim();
+    if (answer) changeIdea((i, now) => waitOnExternal(i, answer, now));
+  },
+  'idea-wait-pick'() { if (!ideaSheetState) return; commitIdeaForm(); ideaSheetState.waitPick = !ideaSheetState.waitPick; showIdeaSheet(); },
+  'idea-wait-task'(el) {
+    if (ideaSheetState) ideaSheetState.waitPick = false;
+    changeIdea((idea, now) => {
+      try {
+        return waitOnItem(idea, el.dataset.id, items(), now);
+      } catch (error) {
+        toast(WAIT_PROBLEM[error.message] ?? 'Could not set that wait.');
+        return null;
+      }
+    });
+  },
+  'idea-task'() {
+    if (!ideaSheetState) return;
+    commitIdeaForm();
+    const { id, back } = ideaSheetState;
+    ideaSheetState = null;
+    startIdeaTask(id, back);
+  },
+  'idea-bin'() {
+    commitIdeaForm();
+    const idea = ideaSheetState && store.get(ideaSheetState.id);
+    // eslint-disable-next-line no-alert
+    if (!ideaIsLive(idea) || !window.confirm(`Bin "${views.ideaText(idea, store.extracted(idea.id)) || 'this idea'}"?`)) return;
+    save(ideas.binIdea(idea, new Date()));
+    ideaSheetState = null;
+    sheet.close();
+    toast('Binned');
+  },
+  'idea-close'() { commitIdeaForm(); ideaSheetState = null; sheet.close(); },
   'grid-move'(el) {
     const item = store.get(el.dataset.id);
     if (!item) return;
@@ -1120,6 +1250,12 @@ const actions = {
   'process-choice'(el) { decide(el.dataset.choice); },
   'process-back'() {
     if (!processing) return;
+    if (processing.library) {
+      const { queue, back } = processing;
+      processing = null;
+      openIdeaSheet(queue[0], back);
+      return;
+    }
     processing.step = 'idea'; processing.draft = null; processing.showProjects = false;
     showProcessing({ top: true });
   },
@@ -1284,14 +1420,6 @@ document.addEventListener('click', (event) => {
   event.stopPropagation();
   event.preventDefault();
 }, true);
-
-// Searching links updates only the results, so the search box keeps focus.
-app.addEventListener('input', (event) => {
-  if (event.target.dataset.input !== 'link-search') return;
-  state.linkQuery = event.target.value;
-  const results = app.querySelector('.link-results');
-  if (results) results.innerHTML = views.linkItems(items(), state.linkQuery);
-});
 
 document.addEventListener('click', (event) => {
   const el = event.target.closest('[data-action]');

@@ -70,8 +70,7 @@ export function updateDrawing(item, { text, media }, now) {
 }
 
 // ---------- links ----------
-// A link is an item of kind 'link': `url`, `text` (its title, optional) and
-// `note` (why it's useful, optional).
+// Links are ideas with a `url` (old items of kind 'link' are migrated to them).
 
 // Accepts what people paste: "example.com/x", "https://…", text with a link
 // in it. Returns a full http(s) address, or null.
@@ -102,24 +101,4 @@ export function isJustUrl(text) {
 
 export function domainOf(url) {
   try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
-}
-
-export function newLink({ url, title = '', note = '' }, now, id) {
-  return { ...newItem({ text: title.trim() }, now, id), kind: 'link', url, note: note.trim() };
-}
-
-export function updateLink(item, { url, title, note }, now) {
-  return stamp(item, { url, text: title.trim(), note: note.trim() }, now);
-}
-
-// Newest first; the search matches title, address and note.
-export function linkList(items, query = '') {
-  const words = String(query).toLowerCase().split(/\s+/).filter(Boolean);
-  return items
-    .filter((i) => i.kind === 'link')
-    .filter((i) => {
-      const hay = `${i.text} ${i.url} ${i.note}`.toLowerCase();
-      return words.every((w) => hay.includes(w));
-    })
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }

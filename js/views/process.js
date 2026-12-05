@@ -16,7 +16,7 @@ const CHOICES = [
   ['bin', '🗑️', 'Bin'],
 ];
 
-function extractedHtml(idea, ex) {
+export function extractedHtml(idea, ex) {
   if (!ex) return '';
   const parts = [];
   if (ex.linkTitle && ex.linkTitle !== idea.text) parts.push(`<div class="ex-title">${esc(ex.linkTitle)}</div>`);

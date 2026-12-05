@@ -1,7 +1,7 @@
 // HTML builders. Pure: state in, markup out. Events are wired in main.js
 // through data-action attributes.
 
-import { localDay, inspirationPages, linkList, domainOf } from './model.js';
+import { localDay, inspirationPages } from './model.js';
 import { inboxIdeas, ideaKindLabel } from './ideas.js';
 import { renderPage } from './page.js';
 import { pageArt, artFor } from './page-art.js';
@@ -23,7 +23,6 @@ export const ICONS = {
   tasks: icon('<path d="M4 6.5l1.5 1.5L8 5.5M4 12.5l1.5 1.5L8 11.5M4 18.5l1.5 1.5L8 17.5M11 7h9M11 13h9M11 19h9"/>'),
   ideas: icon('<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8V16h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3z"/>'),
   inbox: icon('<path d="M4 13l3-8h10l3 8v6H4z"/><path d="M4 13h5l1 2h4l1-2h5"/>'),
-  notes: icon('<path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7"/>'),
   check: icon('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
   inspire: icon('<circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>'),
   music: icon('<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>'),
@@ -109,24 +108,6 @@ export function inbox(items, extracted) {
   }).join('')}</ul>`;
 }
 
-export function notes(items) {
-  const list = items.filter((i) => i.kind === 'note').sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
-  if (!list.length) return `<section><h2>Notes</h2><p class="empty">Keep a capture as a note and it shows up here.</p></section>`;
-  return `<section><h2>Notes</h2><ul class="list">${list.map((item) => `
-    <li class="row note-row">
-      <div class="row-main static">
-        <span class="row-sub">${esc(new Date(item.createdAt).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }))}</span>
-        ${item.text ? `<span class="row-title">${esc(item.text)}</span>` : ''}
-        ${mediaHtml(item)}
-      </div>
-    </li>`).join('')}</ul></section>`;
-}
-
-// Tasks and Ideas get their own screens in later tasks.
-export function comingSoon(title) {
-  return `<section><h2>${esc(title)}</h2><p class="empty">Coming soon</p></section>`;
-}
-
 export function bottomNav(view, items) {
   const inboxCount = items.filter((i) => i.kind === 'inbox' || (i.kind === 'idea' && i.status === 'inbox')).length;
   const tab = (id, label) => `
@@ -136,63 +117,23 @@ export function bottomNav(view, items) {
   return `<nav class="tabs" aria-label="Sections">${tab('today', 'Today')}${tab('inbox', 'Inbox')}${tab('tasks', 'Tasks')}${tab('ideas', 'Ideas')}${tab('inspire', 'Inspire')}${tab('music', 'Music')}</nav>`;
 }
 
-// ---------- links ----------
+// ---------- link capture ----------
 
-// A coloured letter for each site, worked out from its name: no request
-// goes to the site just to show the list.
-function siteBadge(url) {
-  const domain = domainOf(url) || '?';
-  let h = 0;
-  for (const c of domain) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return `<span class="site-badge" style="--hue:${h % 360}" aria-hidden="true">${esc(domain[0].toUpperCase())}</span>`;
-}
-
-export function linkItems(items, query) {
-  const list = linkList(items, query);
-  if (!list.length) {
-    return query
-      ? `<p class="empty">No links match "${esc(query)}".</p>`
-      : '<p class="empty">Keep useful web pages here. Tap Link above, or type or paste an address into Type.</p>';
-  }
-  return `<ul class="list">${list.map((l) => `
-    <li class="row link-row">
-      <a class="link-main" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">
-        ${siteBadge(l.url)}
-        <span class="link-text">
-          <span class="row-title">${esc(l.text || domainOf(l.url))}</span>
-          <span class="row-sub link-domain">${esc(domainOf(l.url))}</span>
-          ${l.note ? `<span class="row-sub">${esc(l.note)}</span>` : ''}
-        </span>
-      </a>
-      <button class="pill" data-action="link-edit" data-id="${esc(l.id)}" aria-label="Edit ${esc(l.text || domainOf(l.url))}">Edit</button>
-    </li>`).join('')}</ul>`;
-}
-
-export function links(items, query) {
-  const count = items.filter((i) => i.kind === 'link').length;
-  return `<section>
-    <div class="music-head"><h2>Links</h2><button class="link" data-action="link-new">Add link</button></div>
-    ${count > 4 || query ? `<label class="search">${ICONS.search}<input type="search" data-input="link-search" value="${esc(query)}" placeholder="Search links" aria-label="Search links" autocomplete="off"></label>` : ''}
-    <div class="link-results">${linkItems(items, query)}</div>
-  </section>`;
-}
-
-export function linkSheet(link, prefill = {}) {
-  const v = (key, fallback = '') => esc(prefill[key] ?? link?.[key] ?? fallback);
+// The Link button's form: the address becomes a new idea in the Inbox.
+export function linkSheet() {
   return `
   <form class="sheet-body" data-form="link" novalidate>
     <label class="field"><span class="field-label">${ICONS.link} Web address</span>
       <input name="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false"
-        value="${v('url')}" placeholder="example.com/useful-page"></label>
+        placeholder="example.com/useful-page"></label>
     <p class="field-error" data-error hidden>That doesn't look like a web address.</p>
     <label class="field"><span class="field-label">Name (optional)</span>
-      <input name="title" value="${esc(prefill.title ?? link?.text ?? '')}" autocomplete="off" placeholder="What is it?"></label>
+      <input name="title" autocomplete="off" placeholder="What is it?"></label>
     <label class="field"><span class="field-label">Why it's useful (optional)</span>
-      <input name="note" value="${v('note')}" autocomplete="off"></label>
+      <input name="note" autocomplete="off"></label>
     <div class="actions">
       <button class="btn btn-strong" type="submit">Save</button>
       <button class="btn btn-quiet" type="button" data-action="close">Cancel</button>
-      ${link ? `<button class="btn btn-quiet btn-danger" type="button" data-action="link-delete" data-id="${esc(link.id)}">Delete</button>` : ''}
     </div>
   </form>`;
 }
