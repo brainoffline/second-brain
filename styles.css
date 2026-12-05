@@ -74,6 +74,10 @@ h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 8px; le
 .hero-text { position: relative; padding: 16px 18px; }
 .hero-weekday { font-size: 14px; font-weight: 500; }
 .hero-date { font-size: 28px; font-weight: 700; line-height: 1.1; }
+.hero-search {
+  position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--surface); color: var(--text);
+}
 
 .status { font-size: 13px; color: var(--muted); padding: 0 4px; }
 .status-btn { text-decoration: underline; color: var(--text); min-height: 44px; }
@@ -115,6 +119,7 @@ h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 8px; le
 .row-meta:empty { display: none; }
 .when { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--muted); }
 .when .icon { width: 14px; height: 14px; }
+.row-ctx { font-size: 14px; letter-spacing: 2px; }
 
 .circle {
   flex: none; width: 44px; height: 44px; display: grid; place-items: center;
@@ -181,6 +186,7 @@ audio.media { background: none; height: 44px; }
 .card { background: var(--surface); border: 2px solid var(--a3); border-radius: var(--radius); padding: 14px; }
 .card-label { font-size: 13px; font-weight: 600; color: var(--muted); }
 .card-title { font-size: 18px; font-weight: 600; margin: 2px 0 10px; overflow-wrap: anywhere; }
+.card-sub { font-size: 14px; color: var(--muted); margin: -4px 0 8px; }
 
 /* ---------- buttons and fields ---------- */
 

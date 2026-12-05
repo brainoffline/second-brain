@@ -1,8 +1,4 @@
-// Pure item and task logic. No I/O, no globals: every function takes `now`.
-
-export const NOW_LIMIT = 5;
-
-const TASK_FIELDS = ['text', 'firstStep', 'tag', 'remindAt', 'markedNow', 'state', 'calendarEventId'];
+// Pure item logic. No I/O, no globals: every function takes `now`.
 
 export function localDay(date) {
   const y = date.getFullYear();
@@ -11,15 +7,9 @@ export function localDay(date) {
   return `${y}-${m}-${d}`;
 }
 
-function startOfDay(date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
-
 function stamp(item, patch, now) {
   return { ...item, ...patch, updatedAt: now.toISOString() };
 }
-
-const isOpenTask = (item) => item.kind === 'task' && item.state !== 'done';
 
 export function newItem({ text = '', media = null, remindAt = null } = {}, now, id) {
   const iso = now.toISOString();
@@ -77,82 +67,6 @@ export function randomPage(items, rng = Math.random, notId = null) {
 // A drawing edited again: new title and new picture files.
 export function updateDrawing(item, { text, media }, now) {
   return stamp(item, { text, media }, now);
-}
-
-export function updateTask(item, patch, now) {
-  const allowed = {};
-  for (const key of TASK_FIELDS) if (key in patch) allowed[key] = patch[key];
-  return stamp(item, allowed, now);
-}
-
-function isDueToday(item, now) {
-  return Boolean(item.remindAt) && localDay(new Date(item.remindAt)) === localDay(now);
-}
-
-function isMissed(item, now) {
-  return isOpenTask(item) && Boolean(item.remindAt) && new Date(item.remindAt) < startOfDay(now);
-}
-
-export function nowList(items, now) {
-  const open = items.filter((item) => isOpenTask(item) && !isMissed(item, now));
-  const due = open
-    .filter((item) => isDueToday(item, now))
-    .sort((a, b) => new Date(a.remindAt) - new Date(b.remindAt));
-  const marked = open
-    .filter((item) => item.markedNow && !isDueToday(item, now))
-    .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
-  const all = [...due, ...marked];
-  return { shown: all.slice(0, NOW_LIMIT), more: Math.max(0, all.length - NOW_LIMIT) };
-}
-
-export function missedReminders(items, now) {
-  const today = localDay(now);
-  return items.filter(
-    (item) => isMissed(item, now) && (item.missedOfferedOn === null || item.missedOfferedOn === today),
-  );
-}
-
-// markOffered and autoPark are housekeeping each device derives for itself.
-// They keep `updatedAt`, so a device holding a stale copy can never beat a
-// real edit (such as "done") made elsewhere.
-export function markOffered(item, now) {
-  return { ...item, missedOfferedOn: localDay(now) };
-}
-
-const PARKED = { state: 'later', remindAt: null, missedOfferedOn: null, markedNow: false, calendarEventId: null };
-
-function park(item, now) {
-  return stamp(item, PARKED, now);
-}
-
-export function autoPark(items, now) {
-  const today = localDay(now);
-  return items
-    .filter((item) => isOpenTask(item) && item.missedOfferedOn !== null && item.missedOfferedOn < today)
-    .map((item) => ({ ...item, ...PARKED }));
-}
-
-export function resolveMissed(item, choice, now, newTime = null) {
-  if (choice === 'newTime') {
-    return stamp(item, { remindAt: newTime, missedOfferedOn: null, state: 'later' }, now);
-  }
-  if (choice === 'later') return park(item, now);
-  if (choice === 'done') return stamp(item, { state: 'done', remindAt: null, missedOfferedOn: null }, now);
-  throw new Error(`Unknown choice: ${choice}`);
-}
-
-export function laterList(items, now) {
-  const shownIds = new Set(nowList(items, now).shown.map((item) => item.id));
-  return items
-    .filter((item) => isOpenTask(item) && !shownIds.has(item.id) && !isMissed(item, now))
-    .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
-}
-
-export function pickOne(items, now, rng = Math.random) {
-  const { shown } = nowList(items, now);
-  const candidates = shown.length ? shown : laterList(items, now);
-  if (!candidates.length) return null;
-  return candidates[Math.min(candidates.length - 1, Math.floor(rng() * candidates.length))];
 }
 
 // ---------- links ----------

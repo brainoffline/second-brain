@@ -5,6 +5,11 @@ import { createIdbCache } from './idb.js';
 import { createLocalBackend } from './backends/local.js';
 import { dailyTheme } from './art.js';
 import * as views from './views.js';
+import * as taskViews from './views/tasks.js';
+import * as tasks from './tasks.js';
+import { resolveFollowUp } from './waiting.js';
+import { answerLetGo } from './grid.js';
+import { contextList } from './contexts.js';
 import * as capture from './capture.js';
 import * as ink from './ink.js';
 import { seedPages } from './inspiration-seed.js';
@@ -17,7 +22,7 @@ const app = document.getElementById('app');
 const overlay = document.getElementById('overlay');
 const toastEl = document.getElementById('toast');
 
-const state = { view: 'home', showAllNow: false, authProblem: false, googleNeeded: false, linkQuery: '' };
+const state = { view: 'today', context: null, authProblem: false, googleNeeded: false, linkQuery: '' };
 const cache = createIdbCache('secondbrain-cache');
 let store;
 let msAuth = null;
@@ -149,15 +154,15 @@ async function runReminders() {
     const item = store.get(id);
     try {
       if (item) {
-        const wants = item.kind === 'task' && item.state !== 'done' && item.remindAt;
+        const wants = item.kind === 'task' && item.state === 'open' && item.remindAt;
         if (wants) {
           const eventId = await reminders.set(item);
           if (eventId !== item.calendarEventId) {
-            await store.save(model.updateTask(store.get(id), { calendarEventId: eventId }, new Date()));
+            await store.save(tasks.editTask(store.get(id), { calendarEventId: eventId }, new Date()));
           }
         } else if (item.calendarEventId) {
           await reminders.clear(item.calendarEventId);
-          await store.save(model.updateTask(store.get(id), { calendarEventId: null }, new Date()));
+          await store.save(tasks.editTask(store.get(id), { calendarEventId: null }, new Date()));
         }
       }
       await cache.set('reminderQueue', (await reminderQueue()).filter((q) => q !== id));
@@ -179,7 +184,7 @@ function saveTask(next, previous) {
   if (!changed || !(next.remindAt || next.calendarEventId)) return false;
   queueReminder(next.id);
   // Say so plainly when the alert cannot go out yet; never imply it was sent.
-  if (next.remindAt && next.state !== 'done') {
+  if (next.remindAt && next.state === 'open') {
     if (!reminders) { toast('Saved. Reminder alerts are not connected yet.'); return true; }
     if (!reminders.hasToken()) { toast('Saved. Tap "Connect Google Calendar" above to send the alert.'); return true; }
   }
@@ -207,9 +212,10 @@ function render() {
     const now = new Date();
     const all = items();
     const view = {
-      home: () => views.home(all, now, state),
-      inbox: () => views.inbox(all),
-      later: () => views.later(all, now),
+      today: () => taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()) }),
+      inbox: () => views.comingSoon('Inbox'),
+      tasks: () => views.comingSoon('Tasks'),
+      ideas: () => views.comingSoon('Ideas'),
       notes: () => views.notes(all),
       inspire: () => views.inspire(all),
       links: () => views.links(all, state.linkQuery),
@@ -375,6 +381,8 @@ async function runCapture(kind) {
   }
   let item = model.newItem({ text: result.text, media, remindAt: result.remindAt }, now, id);
   if (result.asTask && item.kind !== 'task') item = model.sortItem(item, 'task', now);
+  // New shape straight away, so a reminder is queued for an open task.
+  if (item.kind === 'task') item = migrateItems([item], now)[0] ?? item;
   if (item.kind === 'task') {
     if (!saveTask(item, null)) toast('Task saved');
   } else {
@@ -384,47 +392,6 @@ async function runCapture(kind) {
 }
 
 // ---------- actions ----------
-
-function openTask(id) {
-  const item = store.get(id);
-  if (!item) return;
-  const body = sheet.open(views.taskSheet(item, new Date()));
-  capture.wireReminderChips(body);
-  body.querySelector('form').addEventListener('submit', (event) => {
-    event.preventDefault();
-    const form = event.target;
-    const next = model.updateTask(store.get(id), {
-      text: form.text.value.trim(),
-      firstStep: form.firstStep.value.trim(),
-      tag: form.tag.value,
-      remindAt: form.remindAt.value ? new Date(form.remindAt.value).toISOString() : null,
-      markedNow: form.markedNow.checked,
-    }, new Date());
-    saveTask({ ...next, missedOfferedOn: null }, item);
-    sheet.close();
-  });
-}
-
-function openNewTime(id) {
-  const now = new Date();
-  const body = sheet.open(`
-    <form class="sheet-body" data-form="newtime">
-      ${views.reminderPicker(now, null)}
-      <div class="actions">
-        <button class="btn btn-strong" type="submit">Set reminder</button>
-        <button class="btn btn-quiet" type="button" data-action="close">Cancel</button>
-      </div>
-    </form>`);
-  capture.wireReminderChips(body);
-  body.querySelector('form').addEventListener('submit', (event) => {
-    event.preventDefault();
-    const value = event.target.remindAt.value;
-    if (!value) return;
-    const item = store.get(id);
-    saveTask(model.resolveMissed(item, 'newTime', new Date(), new Date(value).toISOString()), item);
-    sheet.close();
-  });
-}
 
 // ---------- music ----------
 
@@ -561,7 +528,6 @@ function editPage(id) {
 const actions = {
   nav(el) {
     state.view = el.dataset.view;
-    state.showAllNow = false;
     window.scrollTo(0, 0);
     if (state.view === 'music') ensureMusic();
     render();
@@ -597,8 +563,7 @@ const actions = {
   'music-repeat'() { player?.cycleRepeat(); },
   capture(el) { runCapture(el.dataset.kind); },
   close() { sheet.close(); },
-  'now-more'() { state.showAllNow = true; render(); },
-  'task-open'(el) { openTask(el.dataset.id); },
+  'search-open'() { toast('Search is coming'); },
   'link-new'() { openLinkSheet(null); },
   'link-edit'(el) { const link = store.get(el.dataset.id); if (link) openLinkSheet(link); },
   'link-delete'(el) {
@@ -624,16 +589,11 @@ const actions = {
     toast('Page deleted');
   },
   'drawing-edit'(el, event) { event.preventDefault(); editDrawing(el.dataset.id); },
-  'task-now'(el) {
-    const item = store.get(el.dataset.id);
-    save(model.updateTask(item, { markedNow: true }, new Date()));
-    toast('Moved to Now');
-  },
   'task-done'(el, event) {
     const item = store.get(el.dataset.id);
     if (!item) return;
     burst(event.clientX, event.clientY);
-    saveTask(model.updateTask(item, { state: 'done', markedNow: false }, new Date()), item);
+    saveTask(tasks.completeTask(item, new Date()), item);
     if ('close' in el.dataset) sheet.close();
   },
   sort(el) {
@@ -641,20 +601,35 @@ const actions = {
     save(model.sortItem(item, el.dataset.choice, new Date()));
     toast({ task: 'Added to Later', note: 'Kept as a note', inspiration: 'Added to Inspiration', link: 'Saved to Links', discard: 'Discarded' }[el.dataset.choice]);
   },
-  'missed-newtime'(el) { openNewTime(el.dataset.id); },
-  'missed-later'(el) {
+  'still-want'(el, event) {
     const item = store.get(el.dataset.id);
-    saveTask(model.resolveMissed(item, 'later', new Date()), item);
+    if (!item) return;
+    if (el.dataset.choice === 'done') burst(event.clientX, event.clientY);
+    saveTask(tasks.answerStillWant(item, el.dataset.choice, new Date()), item);
   },
-  'missed-done'(el, event) {
+  'follow-up'(el) {
     const item = store.get(el.dataset.id);
-    burst(event.clientX, event.clientY);
-    saveTask(model.resolveMissed(item, 'done', new Date()), item);
+    if (!item?.waitingOn) return;
+    const now = new Date();
+    const { item: next, chase } = resolveFollowUp(item, el.dataset.choice, now);
+    save(next);
+    if (chase) {
+      save(tasks.newTask({ ...chase }, now, crypto.randomUUID()));
+      toast('Follow-up added to Today');
+    }
+  },
+  'let-go'(el) {
+    const item = store.get(el.dataset.id);
+    if (!item) return;
+    const next = answerLetGo(item, el.dataset.choice, new Date());
+    if (next.kind === 'task') saveTask(next, item);
+    else save(next);
+    if (el.dataset.choice === 'drop') toast('Let go');
   },
   pick() {
-    const item = model.pickOne(items(), new Date());
+    const item = tasks.pickOne(items(), new Date());
     if (!item) { toast('Nothing to pick from yet'); return; }
-    sheet.open(views.pickSheet(item));
+    sheet.open(taskViews.pickSheet(item));
   },
   'ms-signin'() { msAuth?.signIn(); },
   async 'google-connect'() {
