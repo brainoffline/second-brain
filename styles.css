@@ -360,6 +360,21 @@ textarea {
 .search { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .search .icon { color: var(--muted); width: 18px; height: 18px; }
 .search input { flex: 1; min-height: 46px; border: 0; background: none; font-size: 16px; outline: none; }
+.search input::-webkit-search-cancel-button { cursor: pointer; }
+.search:focus-within { border-color: var(--text); }
+.search-screen > * + * { margin-top: 10px; }
+.search-bar { display: flex; align-items: center; gap: 6px; }
+.search-bar .search { flex: 1; min-width: 0; margin-bottom: 0; }
+.search-back { flex: none; width: 44px; height: 44px; border-radius: 50%; font-size: 20px; display: grid; place-items: center; }
+.search-more { display: flex; flex-direction: column; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); }
+.search-more > .link { align-self: flex-start; }
+.search-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.search-dates input { min-height: 44px; min-width: 0; width: 100%; padding: 0 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; }
+.search-count { margin: 0; font-size: 13px; color: var(--muted); }
+.search-group { margin-top: 14px; }
+.search-hit { width: 100%; text-align: left; color: inherit; }
+.hit-line { overflow-wrap: anywhere; }
+mark { background: var(--a3); color: var(--ink-on-accent); border-radius: 3px; padding: 0 1px; }
 .link-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px 4px; color: inherit; text-decoration: none; min-height: 52px; }
 .link-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .link-text .row-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

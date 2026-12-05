@@ -10,6 +10,8 @@ import { dropTarget, moved } from './views/grid-drag.js';
 import * as processViews from './views/process.js';
 import * as projectViews from './views/projects.js';
 import * as ideaViews from './views/ideas.js';
+import * as searchViews from './views/search.js';
+import { buildIndex, search } from './search.js';
 import * as tasks from './tasks.js';
 import * as ideas from './ideas.js';
 import { resolveFollowUp, waitOnExternal, waitOnItem, stopWaiting, waitingLabel, releasedNow } from './waiting.js';
@@ -30,7 +32,7 @@ const app = document.getElementById('app');
 const overlay = document.getElementById('overlay');
 const toastEl = document.getElementById('toast');
 
-const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', ideasShow: 'all', ideasContext: null, authProblem: false, googleNeeded: false };
+const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', ideasShow: 'all', ideasContext: null, searchQuery: '', searchFilters: {}, searchMore: false, searchFrom: 'today', searchFocus: false, authProblem: false, googleNeeded: false };
 const cache = createIdbCache('secondbrain-cache');
 let store;
 let msAuth = null;
@@ -82,7 +84,9 @@ overlay.addEventListener('click', (event) => {
   if (event.target.classList.contains('backdrop')) sheet.dismiss();
 });
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && overlay.firstChild) sheet.dismiss();
+  if (event.key !== 'Escape') return;
+  if (overlay.firstChild) sheet.dismiss();
+  else if (state.view === 'search') closeSearch();
 });
 
 function burst(x, y) {
@@ -244,12 +248,90 @@ function render() {
       ideas: () => ideaViews.ideasScreen(all, { show: state.ideasShow, context: state.ideasContext, contexts: contextList(settings()), extracted: store.allExtracted() }),
       inspire: () => views.inspire(all),
       music: () => views.music(musicViewState()),
+      search: () => searchViews.searchScreen({
+        query: state.searchQuery, filters: state.searchFilters, contexts: contextList(settings()),
+        projects: all.filter((i) => i.kind === 'project' && i.status !== 'done'), moreOpen: state.searchMore,
+        resultsHtml: searchResultsHtml(all),
+      }),
     }[state.view]();
+    const typing = document.activeElement?.matches?.('[data-search-input]') ? document.activeElement : null;
     app.innerHTML = `${views.header(theme, now, statusLine())}${['today', 'inbox'].includes(state.view) ? views.captureBar() : ''}<main>${view}</main>${views.bottomNav(state.view, all)}`;
     resolveMedia(app);
+    keepSearchFocus(typing);
     refreshProjectPage();
   });
 }
+
+// ---------- search ----------
+
+// Built when search is first used, then rebuilt (debounced) whenever the store changes.
+let searchIndex = null;
+
+function searchContext(all) {
+  return {
+    extracted: store.allExtracted(),
+    contexts: contextList(settings()),
+    projectsById: new Map(all.filter((i) => i.kind === 'project').map((p) => [p.id, p])),
+    itemsById: new Map(all.map((i) => [i.id, i])),
+  };
+}
+
+function scheduleIndex() {
+  if (!searchIndex) return;
+  clearTimeout(scheduleIndex.timer);
+  scheduleIndex.timer = setTimeout(() => {
+    const all = items();
+    searchIndex = buildIndex(all, searchContext(all));
+    if (state.view === 'search') render();
+  }, 300);
+}
+
+const searching = () => Boolean(state.searchQuery.trim()) || Object.values(state.searchFilters).some(Boolean);
+
+function searchResultsHtml(all = items()) {
+  searchIndex ??= buildIndex(all, searchContext(all));
+  const results = search(searchIndex, all, state.searchQuery, state.searchFilters);
+  return searchViews.searchResults(results, state.searchQuery, { extracted: store.allExtracted(), items: all, searching: searching() });
+}
+
+// A re-render while typing puts the caret back where it was.
+function keepSearchFocus(typing) {
+  if (state.view !== 'search' || !(typing || state.searchFocus)) return;
+  const input = app.querySelector('[data-search-input]');
+  if (!input) return;
+  input.focus({ preventScroll: true });
+  if (typing) input.setSelectionRange(typing.selectionStart, typing.selectionEnd);
+  state.searchFocus = false;
+}
+
+// Typing only repaints the results, so the input keeps its focus and caret.
+function paintSearchResults() {
+  const box = document.getElementById('search-results');
+  if (box) box.innerHTML = searchResultsHtml();
+}
+
+function setSearchFilter(key, value) {
+  state.searchFilters = { ...state.searchFilters, [key]: state.searchFilters[key] === value ? null : value };
+  render();
+}
+
+function closeSearch() {
+  state.view = state.searchFrom;
+  window.scrollTo(0, 0);
+  render();
+}
+
+app.addEventListener('input', (event) => {
+  if (!event.target.matches('[data-search-input]')) return;
+  state.searchQuery = event.target.value;
+  paintSearchResults();
+});
+app.addEventListener('change', (event) => {
+  const key = event.target.dataset.searchDate;
+  if (!key) return;
+  state.searchFilters = { ...state.searchFilters, [key]: event.target.value || null };
+  render();
+});
 
 function applyTheme() {
   theme = dailyTheme(model.localDay(new Date()));
@@ -1001,6 +1083,7 @@ function saveContexts() {
   // A user action, so a settings item may be made here if none exists yet.
   store.save({ ...settings(), contexts: list, updatedAt: new Date().toISOString() }).catch(() => toast(STORAGE_FULL));
   if (state.tasksContext && !list.some((c) => c.id === state.tasksContext)) state.tasksContext = null;
+  if (state.searchFilters.context && !list.some((c) => c.id === state.searchFilters.context)) state.searchFilters = { ...state.searchFilters, context: null };
   contextRows = null;
   sheet.close();
   render();
@@ -1045,7 +1128,35 @@ const actions = {
   'music-repeat'() { player?.cycleRepeat(); },
   capture(el) { runCapture(el.dataset.kind); },
   close() { sheet.close(); },
-  'search-open'() { toast('Search is coming'); },
+  'search-open'() {
+    if (state.view !== 'search') state.searchFrom = state.view;
+    state.view = 'search';
+    state.searchFocus = true;
+    window.scrollTo(0, 0);
+    render();
+  },
+  'search-close'() { closeSearch(); },
+  'search-kind'(el) { state.searchFilters = { ...state.searchFilters, kind: el.dataset.kind || null }; render(); },
+  'search-context'(el) { state.searchFilters = { ...state.searchFilters, context: el.dataset.context || null }; render(); },
+  'search-more'() { state.searchMore = !state.searchMore; render(); },
+  'search-quadrant'(el) { setSearchFilter('quadrant', el.dataset.quadrant); },
+  'search-timeframe'(el) { setSearchFilter('timeframe', el.dataset.timeframe); },
+  'search-waiting'() { setSearchFilter('waiting', true); },
+  'search-project'(el) { setSearchFilter('projectId', el.dataset.id); },
+  'search-clear'() { state.searchFilters = {}; render(); },
+  'search-pick'(el) {
+    const item = store.get(el.dataset.id);
+    if (item?.kind === 'idea') openIdeaSheet(item.id);
+    else if (item?.kind === 'project') openProject(item.id);
+    else if (item?.kind === 'inspiration') openPage(item.id);
+    else if (item?.kind === 'task') {
+      // A done task has no sheet: show where it lives instead.
+      if (item.state === 'open') openTaskSheet(item.id);
+      else if (item.projectId && store.get(item.projectId)) openProject(item.projectId);
+      else if (ideaIsLive(store.get(item.sourceIdeaId))) openIdeaSheet(item.sourceIdeaId);
+      else toast('That task is done');
+    }
+  },
   'page-open'(el) { if (el.dataset.id) openPage(el.dataset.id); },
   'page-edit'(el) { editPage(el.dataset.id); },
   'page-random'(el) {
@@ -1505,6 +1616,7 @@ async function boot() {
   if (tabs) tabs.onmessage = () => store.refresh?.().catch(() => {});
   await setUpReminders();
   store.onChange(render);
+  store.onChange(scheduleIndex);
   render();
   handleShare();
   navigator.storage?.persist?.().catch(() => {});
