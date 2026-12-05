@@ -12,6 +12,7 @@ const DAY_MS = 86400000;
 const isTask = (i) => i.kind === 'task';
 const touch = (item, changes, now) => ({ ...item, ...changes, updatedAt: now.toISOString() });
 
+// letGoSince is the "in Let it go since" clock, kept apart from updatedAt so a keep answer can sync.
 // Importance must be set; a task's urgency may be a timeframe guess, an idea's must be set by hand.
 export function quadrantOf(item) {
   if (item.important == null) return null;
@@ -21,10 +22,16 @@ export function quadrantOf(item) {
 }
 
 export function placeOnGrid(item, quadrantId, now) {
-  if (quadrantId === null) return touch(item, isTask(item) ? { important: null } : { important: null, urgent: null }, now);
+  if (quadrantId === null) {
+    return touch(item, { important: null, ...(isTask(item) ? {} : { urgent: null }), letGoSince: null }, now);
+  }
   const q = QUADRANTS.find((x) => x.id === quadrantId);
   if (!q) throw new Error(`Unknown quadrant: ${quadrantId}`);
-  const changes = { important: q.important, urgent: q.urgent };
+  const stays = quadrantId === 'drop' && quadrantOf(item) === 'drop' && item.letGoSince;
+  const changes = {
+    important: q.important, urgent: q.urgent,
+    letGoSince: quadrantId === 'drop' ? (stays ? item.letGoSince : now.toISOString()) : null,
+  };
   if (isTask(item)) changes.urgentIsGuess = false;
   return touch(item, changes, now);
 }
@@ -44,11 +51,11 @@ export function gridItems(items, { context = null } = {}) {
 export function letGoNudges(items, now, days = 14) {
   const today = localDay(now);
   return items.filter((i) => onGrid(i) && quadrantOf(i) === 'drop'
-    && now - new Date(i.updatedAt) >= days * DAY_MS && i.letGoOfferedOn !== today);
+    && now - new Date(i.letGoSince ?? i.updatedAt) >= days * DAY_MS && i.letGoOfferedOn !== today);
 }
 
 export function answerLetGo(item, choice, now) {
-  if (choice === 'keep') return { ...item, letGoOfferedOn: localDay(now) };
+  if (choice === 'keep') return touch(item, { letGoOfferedOn: localDay(now) }, now);
   if (choice !== 'drop') throw new Error(`Unknown choice: ${choice}`);
   return touch(item, isTask(item) ? { state: 'dropped' } : { status: 'discarded' }, now);
 }

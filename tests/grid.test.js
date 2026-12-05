@@ -67,6 +67,16 @@ test('removing from the grid', () => {
   assert.equal(out.urgent, null);
 });
 
+test('letGoSince is set on entering drop and cleared on leaving', () => {
+  const later = at(2026, 1, 8);
+  const dropped = placeOnGrid(task('t'), 'drop', now);
+  assert.equal(dropped.letGoSince, now.toISOString());
+  assert.equal(placeOnGrid(dropped, 'drop', later).letGoSince, now.toISOString());
+  assert.equal(placeOnGrid(dropped, 'plan', later).letGoSince, null);
+  assert.equal(placeOnGrid(dropped, null, later).letGoSince, null);
+  assert.equal(placeOnGrid(task('p'), 'do', now).letGoSince, null);
+});
+
 test('tray holds unplaced items', () => {
   const placed = placeOnGrid(task('a'), 'do', now);
   const unplaced = task('b');
@@ -117,7 +127,8 @@ test('answering let-go: drop, or keep and not offered again today', () => {
 
   const kept = answerLetGo(t, 'keep', later);
   assert.equal(kept.state, 'open');
-  assert.equal(kept.updatedAt, t.updatedAt);
+  assert.equal(kept.updatedAt, later.toISOString());
+  assert.equal(kept.letGoSince, t.letGoSince);
   assert.deepEqual(letGoNudges([kept], later), []);
   assert.deepEqual(letGoNudges([kept], at(2026, 1, 20)).map((x) => x.id), ['t']);
   assert.equal(t.letGoOfferedOn, undefined);
