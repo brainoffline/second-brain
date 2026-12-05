@@ -111,8 +111,9 @@ function housekeeping() {
   // real settings item gains contexts; a device that never synced must not
   // create one that would beat the real settings on its first sync.
   const stored = store.get(SETTINGS_ID);
-  const withContexts = stored && settingsNeedsContexts(stored, items(), now);
+  const withContexts = stored && settingsNeedsContexts(stored, items());
   if (withContexts) save(withContexts);
+  // Runs on every pass by design: it is idempotent and picks up old items synced in later.
   for (const migrated of migrateItems(items(), now)) save(migrated);
   for (const page of seedPages(store.all(), now, model.newPage)) save(page);
 }

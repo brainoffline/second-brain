@@ -11,6 +11,7 @@ const at = (y, mo, d, h = 10, mi = 0) => new Date(y, mo - 1, d, h, mi);
 const then = at(2026, 1, 1);
 const now = at(2026, 12, 5);
 const NOW = now.toISOString();
+const bump = (iso) => new Date(Date.parse(iso) + 1).toISOString();
 const old = (extra = {}, id = 'a') => ({ ...newItem({ text: 'old text' }, then, id), ...extra });
 const oldTask = (extra = {}, id = 'a') => old({ kind: 'task', firstStep: 'step', ...extra }, id);
 const one = (item) => {
@@ -22,7 +23,7 @@ const ideaFields = (from, status, extra = {}) => ({
   id: from.id, kind: 'idea', status, text: from.text, note: from.note ?? '', media: from.media,
   contexts: [], urgent: null, important: null, projectId: null, waitingOn: null,
   firstStep: from.firstStep, remindAt: from.remindAt, calendarEventId: from.calendarEventId,
-  createdAt: from.createdAt, updatedAt: NOW, ...extra,
+  createdAt: from.createdAt, updatedAt: bump(from.updatedAt), ...extra,
 });
 
 test('inbox becomes an idea in the inbox', () => {
@@ -55,7 +56,7 @@ test('a later task becomes an open task with the new fields', () => {
     timeframe: 'week', timeframeSetAt: NOW, urgent: true, urgentIsGuess: true, important: null,
     sourceIdeaId: null, projectId: null, waitingOn: null, contexts: ['work'],
     remindAt: null, calendarEventId: 'ev1', doneAt: null,
-    createdAt: item.createdAt, updatedAt: NOW,
+    createdAt: item.createdAt, updatedAt: bump(item.updatedAt),
   });
 });
 
@@ -132,17 +133,34 @@ test('inputs are not mutated', () => {
 test('settings gain contexts once', () => {
   const settings = { id: 'settings', kind: 'settings', musicFolder: 'm', updatedAt: then.toISOString() };
   const items = [old({ tag: 'money' }, 'a'), oldTask({ tag: 'home' }, 'b'), old({ tag: 'health' }, 'c'), old({ tag: 'money' }, 'd')];
-  const next = settingsNeedsContexts(settings, items, now);
+  const next = settingsNeedsContexts(settings, items);
   assert.deepEqual(next, {
-    ...settings, updatedAt: NOW,
+    ...settings, updatedAt: bump(settings.updatedAt),
     contexts: [...DEFAULT_CONTEXTS, TAG_CONTEXTS.money, TAG_CONTEXTS.health],
   });
-  assert.equal(settingsNeedsContexts(next, items, now), null);
-  assert.deepEqual(settingsNeedsContexts(settings, [], now).contexts, [...DEFAULT_CONTEXTS]);
+  assert.equal(settingsNeedsContexts(next, items), null);
+  assert.deepEqual(settingsNeedsContexts(settings, []).contexts, [...DEFAULT_CONTEXTS]);
 });
 
 test('settings gain tag contexts already moved onto items', () => {
   const settings = { id: 'settings', kind: 'settings', updatedAt: then.toISOString() };
   const items = [{ id: 'x', kind: 'idea', status: 'kept', contexts: ['money'] }, { id: 'y', kind: 'task', contexts: ['home', 'people'] }];
-  assert.deepEqual(settingsNeedsContexts(settings, items, now).contexts, [...DEFAULT_CONTEXTS, TAG_CONTEXTS.money, TAG_CONTEXTS.people]);
+  assert.deepEqual(settingsNeedsContexts(settings, items).contexts, [...DEFAULT_CONTEXTS, TAG_CONTEXTS.money, TAG_CONTEXTS.people]);
+});
+
+test('a migrated item never outranks a real edit made elsewhere', () => {
+  const item = oldTask({ updatedAt: at(2026, 6, 1).toISOString() });
+  const migrated = one(item);
+  const realEdit = { ...item, state: 'done', updatedAt: NOW };
+  assert.ok(migrated.updatedAt > item.updatedAt);
+  assert.ok(migrated.updatedAt < realEdit.updatedAt);
+  assert.equal(migrated.timeframeSetAt, NOW);
+  assert.equal(one(old({ updatedAt: undefined })).updatedAt, new Date(1).toISOString());
+  assert.equal(one(old({ updatedAt: 'garbage' })).updatedAt, new Date(1).toISOString());
+});
+
+test('migrated settings are stamped old + 1 ms', () => {
+  const settings = { id: 'settings', kind: 'settings', updatedAt: '2026-03-03T10:00:00.000Z' };
+  assert.equal(settingsNeedsContexts(settings, []).updatedAt, '2026-03-03T10:00:00.001Z');
+  assert.equal(settingsNeedsContexts({ id: 'settings', kind: 'settings' }, []).updatedAt, new Date(1).toISOString());
 });

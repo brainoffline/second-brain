@@ -5,6 +5,15 @@
 import { DEFAULT_CONTEXTS, TAG_CONTEXTS } from './contexts.js';
 import { guessUrgent, timeframeFromReminder } from './tasks.js';
 
+// Migrated copies are stamped one millisecond after the copy they came from,
+// never with `now`. Housekeeping also migrates a stale cached copy when sync
+// failed; stamped `now`, it would beat a newer real edit made elsewhere under
+// newest-updatedAt-wins. Real edits are stamped `now`, so they always win.
+function afterOld(updatedAt) {
+  const ms = Date.parse(updatedAt);
+  return new Date((Number.isNaN(ms) ? 0 : ms) + 1).toISOString();
+}
+
 const IDEA_STATUS = { inbox: 'inbox', note: 'kept', link: 'kept', discarded: 'discarded' };
 const tagContexts = (tag) => (Object.hasOwn(TAG_CONTEXTS, tag ?? '') ? [TAG_CONTEXTS[tag].id] : []);
 
@@ -14,12 +23,12 @@ function withoutOldFields(item) {
   return rest;
 }
 
-function toIdea(item, iso) {
+function toIdea(item) {
   return {
     ...withoutOldFields(item),
     kind: 'idea', status: IDEA_STATUS[item.kind], note: item.note ?? '',
     contexts: tagContexts(item.tag), urgent: null, important: null, projectId: null, waitingOn: null,
-    updatedAt: iso,
+    updatedAt: afterOld(item.updatedAt),
   };
 }
 
@@ -31,24 +40,23 @@ function migratedTimeframe(item, now) {
 }
 
 function toTask(item, now) {
-  const iso = now.toISOString();
   const timeframe = migratedTimeframe(item, now);
   const done = item.state === 'done';
   return {
     ...withoutOldFields(item),
     state: done ? 'done' : 'open',
-    doneAt: done ? (item.doneAt ?? item.updatedAt) : null,
-    timeframe, timeframeSetAt: iso, urgent: guessUrgent(timeframe), urgentIsGuess: true, important: null,
+    doneAt: done ? (item.doneAt ?? item.updatedAt ?? null) : null,
+    timeframe, timeframeSetAt: now.toISOString(), urgent: guessUrgent(timeframe), urgentIsGuess: true, important: null,
     sourceIdeaId: null, projectId: null, waitingOn: null, contexts: tagContexts(item.tag),
-    updatedAt: iso,
+    updatedAt: afterOld(item.updatedAt),
   };
 }
 
-// Returns only the items that changed, each stamped with `now`.
+// Returns only the items that changed (see afterOld for their updatedAt).
 export function migrateItems(items, now) {
   const out = [];
   for (const item of items) {
-    if (item.kind in IDEA_STATUS) out.push(toIdea(item, now.toISOString()));
+    if (item.kind in IDEA_STATUS) out.push(toIdea(item));
     else if (item.kind === 'task' && !('timeframe' in item)) out.push(toTask(item, now));
   }
   return out;
@@ -57,12 +65,12 @@ export function migrateItems(items, now) {
 // Settings without contexts gain the defaults plus every tag context in use,
 // whether still an old `tag` or already moved onto an item's `contexts`
 // (the real settings may arrive from another device after items migrated).
-export function settingsNeedsContexts(settings, items, now = new Date()) {
+export function settingsNeedsContexts(settings, items) {
   if (Array.isArray(settings.contexts)) return null;
   const contexts = DEFAULT_CONTEXTS.map((c) => ({ ...c }));
   const used = new Set(items.flatMap((i) => [i.tag, ...(Array.isArray(i.contexts) ? i.contexts : [])]));
   for (const [tag, context] of Object.entries(TAG_CONTEXTS)) {
     if ((used.has(tag) || used.has(context.id)) && !contexts.some((c) => c.id === context.id)) contexts.push({ ...context });
   }
-  return { ...settings, contexts, updatedAt: now.toISOString() };
+  return { ...settings, contexts, updatedAt: afterOld(settings.updatedAt) };
 }
