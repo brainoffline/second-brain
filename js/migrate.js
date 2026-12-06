@@ -71,6 +71,28 @@ export function settingsWith(stored, patch, { oneDrive, syncedOnce }, now) {
   return { ...(stored ?? { id: 'settings', kind: 'settings' }), ...patch, updatedAt: now.toISOString() };
 }
 
+// Values a save could not put in settings yet (see settingsWith) are kept
+// aside as `pending`. What the app reads: the real settings, with a kept value
+// only where the real settings have none. Without a real item, a stub stamped
+// at 0, so it can never be saved over the real settings by mistake.
+export function settingsView(stored, pending) {
+  if (!pending) return stored ?? { id: 'settings', kind: 'settings', updatedAt: new Date(0).toISOString() };
+  const base = stored ?? { id: 'settings', kind: 'settings', updatedAt: new Date(0).toISOString() };
+  const gaps = Object.fromEntries(Object.entries(pending).filter(([k]) => base[k] == null));
+  return Object.keys(gaps).length ? { ...base, ...gaps } : base;
+}
+
+// After a sync has listed OneDrive: the settings to save with the kept values
+// in, or null when there is nothing to add. A kept value only fills a gap; it
+// never overwrites what the synced settings already hold.
+export function applyPending(stored, pending, now) {
+  const entries = Object.entries(pending ?? {});
+  if (!entries.length) return null;
+  if (!stored) return { id: 'settings', kind: 'settings', ...pending, updatedAt: now.toISOString() };
+  const gaps = Object.fromEntries(entries.filter(([k]) => stored[k] == null));
+  return Object.keys(gaps).length ? { ...stored, ...gaps, updatedAt: now.toISOString() } : null;
+}
+
 // Settings without contexts gain the defaults plus every tag context in use,
 // whether still an old `tag` or already moved onto an item's `contexts`
 // (the real settings may arrive from another device after items migrated).

@@ -1,7 +1,7 @@
 process.env.TZ = 'Europe/London';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { migrateItems, settingsNeedsContexts, settingsWith } from '../js/migrate.js';
+import { migrateItems, settingsNeedsContexts, settingsWith, settingsView, applyPending } from '../js/migrate.js';
 import { newItem, sortItem, newPage } from '../js/model.js';
 import { newIdea } from '../js/ideas.js';
 import { newTask } from '../js/tasks.js';
@@ -180,4 +180,28 @@ test('settingsWith makes a settings item only when none can exist elsewhere', ()
   const made = { id: 'settings', kind: 'settings', contexts: [], updatedAt: NOW };
   assert.deepEqual(settingsWith(null, patch, { oneDrive: true, syncedOnce: true }, now), made);
   assert.deepEqual(settingsWith(undefined, patch, { oneDrive: false, syncedOnce: false }, now), made);
+});
+
+test('settingsView shows values kept while settings could not be made yet', () => {
+  const pending = { calendarId: 'cal-1' };
+  const view = settingsView(null, pending);
+  assert.equal(view.id, 'settings');
+  assert.equal(view.calendarId, 'cal-1');
+  assert.equal(view.updatedAt, new Date(0).toISOString(), 'a view, never newer than a real item');
+  const real = { id: 'settings', kind: 'settings', calendarId: 'cal-real', contexts: [], updatedAt: NOW };
+  assert.equal(settingsView(real, pending).calendarId, 'cal-real', 'the real settings win');
+  assert.equal(settingsView(real, null), real);
+  assert.equal(settingsView({ ...real, calendarId: null }, pending).calendarId, 'cal-1', 'a gap shows the kept value');
+});
+
+test('applyPending after the first sync: makes settings, fills gaps, never overwrites', () => {
+  const pending = { calendarId: 'cal-1', musicFolder: { id: 'f' } };
+  assert.deepEqual(applyPending(null, pending, now), { id: 'settings', kind: 'settings', ...pending, updatedAt: NOW });
+  const real = { id: 'settings', kind: 'settings', calendarId: 'cal-real', contexts: [], updatedAt: '2026-01-01T00:00:00.000Z' };
+  const before = structuredClone(real);
+  assert.deepEqual(applyPending(real, pending, now), { ...real, musicFolder: { id: 'f' }, updatedAt: NOW });
+  assert.deepEqual(real, before, 'input untouched');
+  assert.equal(applyPending({ ...real, musicFolder: { id: 'g' } }, pending, now), null, 'nothing to add');
+  assert.equal(applyPending(real, null, now), null);
+  assert.equal(applyPending(real, {}, now), null);
 });

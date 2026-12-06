@@ -26,7 +26,7 @@ import { contextList, addContext } from './contexts.js';
 import * as capture from './capture.js';
 import * as ink from './ink.js';
 import { seedPages } from './inspiration-seed.js';
-import { migrateItems, settingsNeedsContexts, settingsWith } from './migrate.js';
+import { migrateItems, settingsNeedsContexts, settingsWith, settingsView, applyPending } from './migrate.js';
 import { createMusicLibrary } from './music.js';
 import { createPlayer, PLAYER_ICONS } from './player.js';
 import { openViewer } from './views/viewer.js';
@@ -135,14 +135,44 @@ const save = (item) => {
   store.save(item).then(processReminders).catch(() => toast(STORAGE_FULL));
 };
 
+// Settings values that couldn't be saved yet (no settings item, OneDrive not
+// synced since opening). Kept in localStorage so a sign-in redirect keeps them.
+const PENDING_KEY = 'secondbrain-pending-settings';
+function pendingSettings() {
+  try { return JSON.parse(localStorage.getItem(PENDING_KEY) ?? 'null'); } catch { return null; }
+}
+function setPendingSettings(value) {
+  try {
+    if (value) localStorage.setItem(PENDING_KEY, JSON.stringify(value));
+    else localStorage.removeItem(PENDING_KEY);
+  } catch { /* kept only until the page closes */ setPendingSettings.memory = value; }
+}
+
 function settings() {
-  return store.get(SETTINGS_ID) ?? { id: SETTINGS_ID, kind: 'settings', updatedAt: new Date(0).toISOString() };
+  return settingsView(store.get(SETTINGS_ID), pendingSettings() ?? setPendingSettings.memory ?? null);
+}
+
+// After a sync has listed OneDrive: kept values fill the gaps in the real settings.
+function applyPendingSettings() {
+  const pending = pendingSettings() ?? setPendingSettings.memory ?? null;
+  if (!pending) return;
+  const next = applyPending(store.get(SETTINGS_ID), pending, new Date());
+  setPendingSettings(null);
+  setPendingSettings.memory = null;
+  if (next) save(next);
 }
 
 // A change the person made to settings. False (with a toast) when there is no
 // settings item yet and OneDrive may hold one this device hasn't seen.
-function saveSettings(patch) {
+// keep: a value the app must not lose (a calendar id, a music folder) is kept
+// aside and added after the first sync instead of being refused.
+function saveSettings(patch, { keep = false } = {}) {
   const next = settingsWith(store.get(SETTINGS_ID), patch, { oneDrive: Boolean(config.msClientId), syncedOnce: state.syncedOnce }, new Date());
+  if (!next && keep) {
+    setPendingSettings({ ...(pendingSettings() ?? setPendingSettings.memory ?? {}), ...patch });
+    render();
+    return true;
+  }
   if (!next) {
     toast(signedInNow() ? 'Not saved yet: still loading from OneDrive. Try again in a moment.' : 'Sign in to OneDrive first, so this doesn\'t replace your settings there.');
     return false;
@@ -1377,7 +1407,7 @@ const actions = {
     const here = openFolderPicker.picker.path.at(-1);
     if (!here?.id) return;
     const folder = { driveId: here.driveId, id: here.id, name: here.name };
-    store.save({ ...settings(), musicFolder: folder, updatedAt: new Date().toISOString() }).catch(() => toast(STORAGE_FULL));
+    saveSettings({ musicFolder: folder }, { keep: true });
     sheet.close();
     music.cache.clear();
     showMusicFolder([folder]);
@@ -2024,6 +2054,7 @@ async function syncNow() {
     started = syncStarted();
     await store.sync();
     state.syncedOnce = true;
+    applyPendingSettings();
     state.authProblem = false;
     processReminders();
     moveLocalMedia().catch(() => {});
@@ -2070,7 +2101,7 @@ async function setUpReminders() {
     getToken: () => auth.getToken(),
     fetch: (...args) => fetch(...args),
     getCalendarId: () => settings().calendarId ?? null,
-    setCalendarId: (calendarId) => store.save({ ...settings(), calendarId, updatedAt: new Date().toISOString() }),
+    setCalendarId: async (calendarId) => { saveSettings({ calendarId }, { keep: true }); },
   });
   reminders = {
     ...api,
