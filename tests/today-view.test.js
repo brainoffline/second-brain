@@ -79,3 +79,33 @@ test('no follow-up card for a finished or dropped task', async () => {
   assert.doesNotMatch(today([completeTask(waiting, later)], later, {}), /data-action="follow-up"/);
   assert.doesNotMatch(today([dropTask(waiting, later)], later, {}), /data-action="follow-up"/);
 });
+
+test('navSlide: the pill slides from the last tab to the new one, and stays put on re-renders', async () => {
+  const { navSlide } = await import('../js/views.js');
+  const first = navSlide(null, 'today', 1000);
+  assert.equal(first.from, 0);
+  assert.equal(first.to, 0);
+  const moved = navSlide(first, 'ideas', 5000);
+  assert.deepEqual(moved, { from: 0, to: 3, at: 5000 });
+  assert.equal(navSlide(moved, 'ideas', 5100), moved, 'a re-render keeps the same slide, so it never restarts');
+  assert.deepEqual(first, { from: 0, to: 0, at: first.at }, 'the old slide is not changed');
+  const away = navSlide(moved, 'patterns', 6000);
+  assert.equal(away.to, -1, 'no tab for Patterns or Search');
+  assert.deepEqual(navSlide(away, 'music', 7000), { from: 5, to: 5, at: 7000 }, 'coming back from a page with no tab: the pill pops in, no slide');
+});
+
+test('bottomNav carries the slide so the pill picks up where it was', () => {
+  const nav = bottomNav('ideas', [], { slide: { from: 0, to: 3, at: 5000 }, nowMs: 5120 });
+  assert.match(nav, /class="tab-pill"/);
+  assert.match(nav, /--from:0;--to:3;--nav-t:120ms/);
+  const settled = bottomNav('ideas', [], { slide: { from: 0, to: 3, at: 0 }, nowMs: 60_000 });
+  assert.match(settled, /--nav-t:1000ms/, 'the elapsed time is capped once the slide is over');
+  assert.doesNotMatch(bottomNav('patterns', [], { slide: { from: 3, to: -1, at: 0 }, nowMs: 10 }), /tab-pill/);
+  assert.match(bottomNav('today', []), /class="tab-pill"/, 'works without a slide');
+});
+
+test('the loading line sits inside the header', () => {
+  const html = header({ svg: '' }, at(2026, 12, 5), '', { syncing: true });
+  const hero = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
+  assert.match(hero, /class="sync-line"/);
+});

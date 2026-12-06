@@ -352,6 +352,7 @@ function openDoneTask(id) {
 }
 
 let renderQueued = false;
+let navSlide = null; // views.navSlide: where the selected-tab pill is sliding from and to
 function render() {
   if (renderQueued) return;
   renderQueued = true;
@@ -376,7 +377,10 @@ function render() {
     }[state.view]();
     const typing = document.activeElement?.matches?.('[data-search-input]') ? document.activeElement : null;
     const patScroll = app.querySelector('.pat-scroll')?.scrollLeft ?? null;
-    app.innerHTML = `${views.header(theme, now, statusLine(), { syncing: state.syncing })}${['today', 'inbox'].includes(state.view) ? views.captureBar() : ''}<main>${view}</main>${views.bottomNav(state.view, all)}`;
+    // The tab pill slides from the last tab; re-renders carry the slide on, not restart it.
+    const nowMs = performance.now();
+    navSlide = views.navSlide(navSlide, state.view, nowMs);
+    app.innerHTML = `${views.header(theme, now, statusLine(), { syncing: state.syncing })}${['today', 'inbox'].includes(state.view) ? views.captureBar() : ''}<main>${view}</main>${views.bottomNav(state.view, all, { slide: navSlide, nowMs })}`;
     // The header animations restart with each re-draw; start them where they were.
     // On #app so the header and the loading line both inherit it.
     app.style.setProperty('--hero-t', `${(performance.now() / 1000).toFixed(2)}s`);

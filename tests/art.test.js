@@ -58,15 +58,38 @@ test('every day has 5 to 8 floating shapes, one per kind listed', () => {
   }
 });
 
-test('every shape has a duration between 14 and 24 s and a small drift', () => {
+const MOTIONS = ['bounce', 'wiggle', 'spin', 'breathe', 'hop'];
+const motionOf = (group) => group.match(/data-motion="(\w+)"/)?.[1];
+
+test('every shape has a lively 3–6 s cycle, staggered', () => {
   for (const d of days) {
     const groups = shapeGroups(dailyTheme(d).svg);
     assert.ok(groups.length > 0, `${d}: no floating shapes`);
     for (const group of groups) {
       const dur = seconds(group, 'd');
-      assert.ok(dur >= 14 && dur <= 24, `${d}: --d ${dur}`);
+      assert.ok(dur >= 3 && dur <= 6, `${d}: --d ${dur}`);
       assert.ok(seconds(group, 'delay') <= 0, 'starts part-way through, so shapes are staggered');
-      assert.ok(Math.abs(seconds(group, 'dx')) <= 4 && Math.abs(seconds(group, 'dy')) <= 4, 'drift stays subtle');
+      assert.ok(seconds(group, 'delay') > -dur, 'never more than one cycle in');
+    }
+  }
+});
+
+test('every shape gets a playful motion type from the day seed', () => {
+  for (const d of days) {
+    const groups = shapeGroups(dailyTheme(d).svg);
+    for (const group of groups) assert.ok(MOTIONS.includes(motionOf(group)), `${d}: ${group}`);
+    assert.ok(new Set(groups.map(motionOf)).size >= 2, `${d}: one motion for every shape`);
+  }
+  const all = new Set(days.flatMap((d) => shapeGroups(dailyTheme(d).svg).map(motionOf)));
+  assert.deepEqual([...all].sort(), [...MOTIONS].sort(), 'every motion shows up over a month');
+  assert.deepEqual(dailyTheme('2026-12-06').motions, dailyTheme('2026-12-06').motions);
+});
+
+test('motion sizes stay happy, not frantic', () => {
+  for (const d of days) {
+    for (const group of shapeGroups(dailyTheme(d).svg)) {
+      const amp = seconds(group, 'amp');
+      assert.ok(amp >= 3 && amp <= 10, `${d}: --amp ${amp}`);
     }
   }
 });

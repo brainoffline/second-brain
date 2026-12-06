@@ -109,11 +109,45 @@ h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 8px; le
   animation-delay: calc(-1 * var(--hero-t, 0s));
 }
 .hero-shape {
-  animation: hero-float var(--d, 18s) ease-in-out infinite;
+  /* Each shape moves around its own centre; data-motion (from the day seed) picks how. */
+  transform-box: fill-box; transform-origin: center;
+  animation: hero-bounce var(--d, 4s) cubic-bezier(.34, 1.4, .64, 1) infinite;
   animation-delay: calc(var(--delay, 0s) - var(--hero-t, 0s));
+  --px: calc(var(--amp, 6) * 1px);
 }
+.hero-shape[data-motion="wiggle"] { animation-name: hero-wiggle; animation-timing-function: ease-in-out; }
+.hero-shape[data-motion="spin"] { animation-name: hero-spin; animation-timing-function: linear; animation-duration: calc(var(--d, 4s) * 2); }
+.hero-shape[data-motion="breathe"] { animation-name: hero-breathe; animation-timing-function: cubic-bezier(.45, 0, .3, 1.35); }
+.hero-shape[data-motion="hop"] { animation-name: hero-hop; }
 @keyframes hero-wash { to { transform: translateX(-66.667%); } }
-@keyframes hero-float { 50% { transform: translate(var(--dx, 0), var(--dy, 0)); } }
+/* A jump, a squash on landing, a little rebound. */
+@keyframes hero-bounce {
+  0%, 62%, 100% { transform: translateY(0) scale(1); }
+  22% { transform: translateY(calc(-1.6 * var(--px))) scale(0.96, 1.05); }
+  42% { transform: translateY(0) scale(1.1, 0.88); }
+  52% { transform: translateY(calc(-0.4 * var(--px))) scale(1); }
+}
+/* A happy shake, then a rest. */
+@keyframes hero-wiggle {
+  0%, 50%, 100% { transform: rotate(0deg); }
+  10% { transform: rotate(calc(var(--amp, 6) * 2deg)); }
+  20% { transform: rotate(calc(var(--amp, 6) * -2deg)); }
+  30% { transform: rotate(calc(var(--amp, 6) * 1.2deg)); }
+  40% { transform: rotate(calc(var(--amp, 6) * -0.6deg)); }
+}
+@keyframes hero-spin { to { transform: rotate(360deg); } }
+@keyframes hero-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(calc(1 + var(--amp, 6) * 0.03)); }
+}
+/* Hop over to one side, pause, hop back. */
+@keyframes hero-hop {
+  0%, 90%, 100% { transform: translate(0, 0); }
+  15% { transform: translate(calc(0.8 * var(--px)), calc(-1.2 * var(--px))) rotate(8deg); }
+  30%, 55% { transform: translate(calc(1.6 * var(--px)), 0) rotate(0deg); }
+  70% { transform: translate(calc(0.8 * var(--px)), calc(-1.2 * var(--px))) rotate(-8deg); }
+  85% { transform: translate(0, 0) scale(1.08, 0.92); }
+}
 .hero-text { position: relative; padding: 16px 18px; }
 .hero-weekday { font-size: 14px; font-weight: 500; }
 .hero-date { font-size: 28px; font-weight: 700; line-height: 1.1; }
@@ -130,14 +164,13 @@ h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 8px; le
 .account-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .account-note { font-size: 14px; margin: 12px 0 0; }
 
-/* While syncing: a thin line in the gap under the header, with a few twinkling
-   sparkles. It takes no space (the negative margin cancels the gap it adds), so
-   nothing below moves when it comes and goes. Transform and opacity only. */
-.sync-line { --spark-mix: var(--day-ink); position: relative; height: 0; margin-bottom: -14px; pointer-events: none; }
-@media (prefers-color-scheme: dark) { .sync-line { --spark-mix: #fff; } }
+/* While syncing: a thin line along the bottom edge inside the header, with a few
+   twinkling sparkles. It sits over the picture, clear of the buttons up top, and
+   takes no space, so nothing moves when it comes and goes. Transform and opacity only. */
+.sync-line { --spark-mix: var(--day-ink); position: absolute; left: 0; right: 0; bottom: 0; height: 16px; pointer-events: none; }
 .sync-bar {
-  position: absolute; left: 14px; right: 14px; top: 6px; height: 2px; border-radius: 1px;
-  overflow: hidden; background: var(--line);
+  position: absolute; left: 18px; right: 18px; bottom: 6px; height: 2px; border-radius: 1px;
+  overflow: hidden; background: color-mix(in srgb, var(--day-ink) 14%, transparent);
 }
 .sync-bar::before {
   content: ''; position: absolute; top: 0; bottom: 0; left: 30%; width: 40%; border-radius: 1px;
@@ -146,7 +179,7 @@ h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 8px; le
   animation-delay: calc(-1 * var(--hero-t, 0s));
 }
 .spark {
-  position: absolute; top: -2px; font-size: 12px; line-height: 1; opacity: 0.85;
+  position: absolute; bottom: 1px; font-size: 12px; line-height: 1; opacity: 0.85;
   animation: twinkle 2.8s ease-in-out infinite;
   animation-delay: calc(var(--sd, 0s) - var(--hero-t, 0s));
 }
@@ -157,9 +190,9 @@ h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 8px; le
   --s4: color-mix(in srgb, var(--a4) 75%, var(--spark-mix));
 }
 .spark-1 { left: 18%; color: var(--s1); --sd: -0.2s; }
-.spark-2 { left: 41%; color: var(--s2); --sd: -1.1s; font-size: 9px; top: 0; }
+.spark-2 { left: 41%; color: var(--s2); --sd: -1.1s; font-size: 9px; bottom: 3px; }
 .spark-3 { left: 63%; color: var(--s3); --sd: -1.9s; }
-.spark-4 { left: 84%; color: var(--s4); --sd: -0.7s; font-size: 9px; top: 0; }
+.spark-4 { left: 84%; color: var(--s4); --sd: -0.7s; font-size: 9px; bottom: 3px; }
 @keyframes sync-sweep { from { transform: translateX(-200%); } to { transform: translateX(250%); } }
 @keyframes twinkle {
   0%, 100% { opacity: 0.15; transform: scale(0.6) rotate(0deg); }
@@ -323,18 +356,46 @@ input[type="text"], input:not([type]), input[type="datetime-local"] {
 /* ---------- bottom tabs ---------- */
 
 .tabs {
+  /* Edge to edge; on a wide screen the six tabs keep to the 640px column. */
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
   display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
-  max-width: 640px; margin: 0 auto;
   background: var(--surface); border-top: 1px solid var(--line);
-  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  padding: 6px max(env(safe-area-inset-right), calc((100% - 640px) / 2)) calc(6px + env(safe-area-inset-bottom)) max(env(safe-area-inset-left), calc((100% - 640px) / 2));
 }
 .tab {
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
-  min-height: 52px; justify-content: center; border-radius: 12px;
-  font-size: 12px; font-weight: 600; color: var(--muted);
+  position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  min-width: 0; min-height: 52px; justify-content: center;
+  font-size: 11px; font-weight: 600; color: var(--muted);
 }
-.tab.active { background: var(--day-bg); color: var(--day-ink); }
+.tab > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab.active { color: var(--day-ink); font-weight: 700; }
+.tab.active > span { transform: scale(1.06); }
+.tab.active .icon {
+  transform: scale(1.1);
+  animation: tab-hop 0.6s cubic-bezier(.34, 1.56, .64, 1) both;
+  animation-delay: calc(-1 * var(--nav-t, 1000ms));
+}
+/* The selected tab's soft pill: one element in the first column, moved along by
+   whole columns. It slides from --from to --to; --nav-t (time since the switch)
+   lets a re-render pick the slide up where it was instead of starting again. */
+.tab-pill {
+  position: absolute; grid-row: 1 / 2; grid-column: 1 / 2; inset: 0 3px;
+  border-radius: 18px; background: var(--day-bg); pointer-events: none;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--day-ink) 18%, transparent);
+  transform: translateX(calc(var(--to, 0) * (100% + 6px)));
+  animation: tab-slide 0.45s cubic-bezier(.34, 1.3, .64, 1) both;
+  animation-delay: calc(-1 * var(--nav-t, 1000ms));
+}
+@keyframes tab-slide {
+  from { transform: translateX(calc(var(--from, 0) * (100% + 6px))) scale(0.85, 0.8); }
+  60% { transform: translateX(calc(var(--to, 0) * (100% + 6px))) scale(1.06, 0.94); }
+}
+@keyframes tab-hop {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-6px) scale(1.18) rotate(-6deg); }
+  65% { transform: translateY(0) scale(0.95, 1.05) rotate(3deg); }
+  100% { transform: translateY(0) scale(1.1); }
+}
 .tab .dot { position: absolute; top: 8px; left: calc(50% + 10px); width: 8px; height: 8px; border-radius: 50%; background: var(--a1); }
 
 /* ---------- sheets ---------- */
@@ -662,7 +723,6 @@ mark { background: var(--a3); color: var(--ink-on-accent); border-radius: 3px; p
 
 /* ---------- music ---------- */
 
-.tab { font-size: 11px; }
 .music-head { display: flex; align-items: baseline; justify-content: space-between; }
 .music-head h2 { margin: 0; }
 .music-folder { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 700; margin: 4px 0 6px; overflow-wrap: anywhere; }

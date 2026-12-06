@@ -67,7 +67,7 @@ export const itemTitle = (item) =>
 // Shown in place of an empty list while the first OneDrive sync since opening the app runs.
 export const LOADING_NOTE = '<p class="empty loading-note">Loading from OneDrive…</p>';
 
-// A thin line with a few twinkling sparkles, under the header while a sync runs.
+// A thin line with a few twinkling sparkles along the header's bottom edge while a sync runs.
 function syncLine() {
   const sparks = [1, 2, 3, 4].map((n) => `<span class="spark spark-${n}" aria-hidden="true">✦</span>`).join('');
   return `<div class="sync-line" role="status"><span class="sr-only">Syncing with OneDrive</span><i class="sync-bar" aria-hidden="true"></i>${sparks}</div>`;
@@ -84,8 +84,8 @@ export function header(theme, now, status, { syncing = false } = {}) {
     </div>
     <button class="hero-accounts" data-action="accounts-open" aria-label="Accounts">${ICONS.user}</button>
     <button class="hero-search" data-action="search-open" aria-label="Search">${ICONS.search}</button>
+    ${syncing ? syncLine() : ''}
   </header>
-  ${syncing ? syncLine() : ''}
   ${status ? `<div class="status">${status}</div>` : ''}`;
 }
 
@@ -164,13 +164,32 @@ export function inbox(items, extracted, { loading = false } = {}) {
   }).join('')}</ul>`;
 }
 
-export function bottomNav(view, items) {
+export const TABS = Object.freeze(['today', 'inbox', 'tasks', 'ideas', 'inspire', 'music']);
+const TAB_LABELS = { today: 'Today', inbox: 'Inbox', tasks: 'Tasks', ideas: 'Ideas', inspire: 'Inspire', music: 'Music' };
+const SLIDE_MS = 1000; // longer than the pill's slide and the icon's bounce
+
+// Where the selected-tab pill is sliding: { from, to, at } — tab indexes (-1: no tab,
+// as on Patterns and Search) and when the switch happened (ms). A re-render on the
+// same view gives back the same object, so the slide carries on instead of restarting.
+export function navSlide(prev, view, nowMs) {
+  const to = TABS.indexOf(view);
+  if (prev && prev.to === to) return prev;
+  if (!prev) return { from: to, to, at: -Infinity };
+  return { from: prev.to === -1 ? to : prev.to, to, at: nowMs };
+}
+
+// opts: { slide, nowMs } — from navSlide; the pill starts `nowMs - slide.at` into its slide.
+export function bottomNav(view, items, { slide = null, nowMs = 0 } = {}) {
   const inboxCount = items.filter((i) => i.kind === 'inbox' || (i.kind === 'idea' && i.status === 'inbox')).length;
-  const tab = (id, label) => `
+  const index = TABS.indexOf(view);
+  const s = slide && slide.to === index ? slide : { from: index, to: index, at: -Infinity };
+  const elapsed = Math.round(Math.min(SLIDE_MS, Math.max(0, nowMs - s.at)));
+  const pill = index === -1 ? '' : '<span class="tab-pill" aria-hidden="true"></span>';
+  const tab = (id) => `
     <button class="tab${view === id ? ' active' : ''}" data-action="nav" data-view="${id}" ${view === id ? 'aria-current="page"' : ''}>
-      ${ICONS[id]}<span>${label}</span>${id === 'inbox' && inboxCount ? '<i class="dot"></i>' : ''}
+      ${ICONS[id]}<span>${TAB_LABELS[id]}</span>${id === 'inbox' && inboxCount ? '<i class="dot" aria-hidden="true"></i><span class="sr-only">, new</span>' : ''}
     </button>`;
-  return `<nav class="tabs" aria-label="Sections">${tab('today', 'Today')}${tab('inbox', 'Inbox')}${tab('tasks', 'Tasks')}${tab('ideas', 'Ideas')}${tab('inspire', 'Inspire')}${tab('music', 'Music')}</nav>`;
+  return `<nav class="tabs" aria-label="Sections" style="--from:${s.from};--to:${s.to};--nav-t:${elapsed}ms">${pill}${TABS.map(tab).join('')}</nav>`;
 }
 
 // ---------- link capture ----------

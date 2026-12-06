@@ -97,12 +97,19 @@ const DRAW = {
   },
 };
 
-// A gentle drift: 14–24 s per loop, a few px at most, each shape starting part-way through.
-function drift(rng) {
-  const d = r1(14 + rng() * 10);
-  const delay = r1(-rng() * d);
-  const sway = () => r1((1.5 + rng() * 2) * (rng() < 0.5 ? -1 : 1));
-  return `--d:${d}s;--delay:${delay}s;--dx:${sway()}px;--dy:${sway()}px`;
+// Each shape gets its own playful motion, picked from the day seed. Cycles are
+// 3–6 s with springy easing (in styles.css); --amp sizes the move (px for bounce
+// and hop, 2° per unit for wiggle, 3% growth per unit for breathe). Each shape starts
+// part-way through its cycle, so they never move in step.
+export const MOTIONS = Object.freeze(['bounce', 'wiggle', 'spin', 'breathe', 'hop']);
+
+function motion(rng, i, first) {
+  // Rotate through the list from a seeded start so a day always mixes a few.
+  const kind = MOTIONS[(first + i + (rng() < 0.3 ? 2 : 0)) % MOTIONS.length];
+  const d = r1(3 + rng() * 3);
+  const delay = r1(-rng() * d * 0.95);
+  const amp = r1(3 + rng() * 7);
+  return { kind, style: `--d:${d}s;--delay:${delay}s;--amp:${amp}` };
 }
 
 function floatingShapes(rng, colours) {
@@ -112,6 +119,8 @@ function floatingShapes(rng, colours) {
   const cols = Math.ceil(count / 2);
   const span = (W - 6 - left) / cols;
   const kinds = [];
+  const motions = [];
+  const first = Math.floor(rng() * MOTIONS.length);
   const shapes = Array.from({ length: count }, (_, i) => {
     const kind = pick(rng, KINDS);
     kinds.push(kind);
@@ -124,15 +133,17 @@ function floatingShapes(rng, colours) {
     const colour = colours[(i + Math.floor(rng() * 2)) % colours.length];
     const centre = colours[(colours.indexOf(colour) + 2) % colours.length];
     const body = DRAW[kind](rng, r, colour, centre);
-    return `<g class="hero-shape" data-kind="${kind}" style="${drift(rng)}"><g transform="translate(${x} ${y}) rotate(${turn})">${body}</g></g>`;
+    const m = motion(rng, i, first);
+    motions.push(m.kind);
+    return `<g class="hero-shape" data-kind="${kind}" data-motion="${m.kind}" style="${m.style}"><g transform="translate(${x} ${y}) rotate(${turn})">${body}</g></g>`;
   });
-  return { kinds, shapes: shapes.join('') };
+  return { kinds, motions, shapes: shapes.join('') };
 }
 
 export function dailyTheme(dayString) {
   const rng = mulberry32(hash(dayString));
   const palette = PALETTES[(dayNumber(dayString) * 3) % PALETTES.length];
-  const { kinds, shapes } = floatingShapes(rng, palette.accents);
+  const { kinds, motions, shapes } = floatingShapes(rng, palette.accents);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">${shapes}</svg>`;
-  return { palette: { ...palette, accents: [...palette.accents] }, kinds, svg };
+  return { palette: { ...palette, accents: [...palette.accents] }, kinds, motions, svg };
 }
