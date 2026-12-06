@@ -1578,7 +1578,7 @@ const actions = {
   async 'ms-signin'() {
     if (!msAuth) return;
     await store.settled(); // every save is in the local cache before the page leaves
-    msAuth.signIn();
+    await msAuth.signIn().catch(() => toast('Could not open the OneDrive sign-in. Please try again.'));
   },
   'google-connect'() { connectGoogle(); },
   'accounts-open'() { openAccounts(); },
@@ -1777,6 +1777,19 @@ function showRenewingCover() {
   return () => { document.removeEventListener('keydown', swallow, true); cover.remove(); };
 }
 
+let renewal = null; // { uncover, timer } while the page should be leaving for Microsoft
+
+function endRenewal() {
+  if (!renewal) return;
+  clearTimeout(renewal.timer);
+  renewal.uncover();
+  renewal = null;
+  state.authProblem = true;
+  render();
+}
+
+window.addEventListener('pageshow', (event) => { if (event.persisted) endRenewal(); });
+
 async function onAuthError() {
   if (!msAuth?.isSignedIn()) { state.authProblem = false; return; } // signed out: the status line offers sign-in
   if (quietNow() && msAuth.canTrySilent()) {
@@ -1785,7 +1798,13 @@ async function onAuthError() {
     // so no tap or typing can slip in before the page leaves.
     if (quietNow() && msAuth.canTrySilent()) {
       const uncover = showRenewingCover();
-      if (await msAuth.signIn({ silent: true }).catch(() => false)) return; // leaving for Microsoft
+      if (await msAuth.signIn({ silent: true }).catch(() => false)) {
+        // Leaving for Microsoft. If the page is still here after 10 s (the
+        // redirect was blocked or stalled), or comes back from the back/forward
+        // cache, take the cover down and ask in the usual way.
+        renewal = { uncover, timer: setTimeout(endRenewal, 10_000) };
+        return;
+      }
       uncover();
     }
   }

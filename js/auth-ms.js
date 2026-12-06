@@ -84,6 +84,8 @@ export function createMsAuth({
       if (silent && !this.canTrySilent()) return false;
       const state = randomString(16);
       const verifier = randomString(48);
+      // Worked out before anything is stored, so a failure here leaves no trace.
+      const challenge = await challengeFor(verifier);
       storage.setItem('ms.state', state);
       storage.setItem('ms.verifier', verifier);
       if (silent) {
@@ -98,11 +100,18 @@ export function createMsAuth({
         redirect_uri: redirectUri(),
         scope: SCOPE,
         state,
-        code_challenge: await challengeFor(verifier),
+        code_challenge: challenge,
         code_challenge_method: 'S256',
         ...(silent ? { prompt: 'none' } : {}),
       });
-      location.assign(`${AUTHORITY}/authorize?${query}`);
+      try {
+        location.assign(`${AUTHORITY}/authorize?${query}`);
+      } catch (error) {
+        // The page never left. ms.silentAt stays, so a failing redirect is still
+        // rationed to one try per 10 minutes.
+        for (const key of ['ms.state', 'ms.verifier', 'ms.silent']) storage.removeItem(key);
+        throw error;
+      }
       return true;
     },
 

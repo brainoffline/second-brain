@@ -246,3 +246,26 @@ test('quietForSilent: only when nothing is open, typed, playing or just touched'
   assert.equal(quietForSilent({ ...calm, lastInputAt: 8_500 }), false, 'touched 1.5 s ago');
   assert.equal(quietForSilent({ ...calm, lastInputAt: 7_900 }), true, 'touched 2.1 s ago');
 });
+
+test('if the PKCE challenge fails, a silent sign-in leaves nothing behind', async () => {
+  const e = await signedIn([]);
+  const subtle = globalThis.crypto.subtle;
+  const realDigest = subtle.digest;
+  subtle.digest = async () => { throw new Error('no crypto'); };
+  try {
+    await assert.rejects(e.auth.signIn({ silent: true }), /no crypto/);
+  } finally {
+    subtle.digest = realDigest;
+  }
+  for (const key of ['ms.silentAt', 'ms.silent', 'ms.state', 'ms.verifier']) assert.equal(e.storage.getItem(key), null, key);
+  assert.equal(e.location.assigned, null);
+  assert.equal(e.auth.canTrySilent(), true);
+});
+
+test('if leaving the page fails, the attempt still counts but is not marked as a silent trip', async () => {
+  const e = await signedIn([]);
+  e.location.assign = () => { throw new Error('blocked'); };
+  await assert.rejects(e.auth.signIn({ silent: true }), /blocked/);
+  assert.equal(e.storage.getItem('ms.silent'), null);
+  assert.equal(e.auth.canTrySilent(), false, 'rationed: no retry within 10 minutes');
+});
