@@ -12,6 +12,8 @@ import * as processViews from './views/process.js';
 import * as projectViews from './views/projects.js';
 import * as ideaViews from './views/ideas.js';
 import * as searchViews from './views/search.js';
+import * as checkinViews from './views/checkin.js';
+import * as checkin from './checkin.js';
 import { buildIndex, search } from './search.js';
 import * as tasks from './tasks.js';
 import * as ideas from './ideas.js';
@@ -35,7 +37,7 @@ const app = document.getElementById('app');
 const overlay = document.getElementById('overlay');
 const toastEl = document.getElementById('toast');
 
-const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', ideasShow: 'all', ideasContext: null, searchQuery: '', searchFilters: {}, searchMore: false, searchFrom: 'today', searchFocus: false, authProblem: false, googleNeeded: false, syncing: false, firstSyncDone: false };
+const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', ideasShow: 'all', ideasContext: null, searchQuery: '', searchFilters: {}, searchMore: false, searchFrom: 'today', searchFocus: false, authProblem: false, googleNeeded: false, syncing: false, firstSyncDone: false, syncedOnce: false, patternWeeks: 8, patternsToEnd: false };
 const cache = createIdbCache('secondbrain-cache');
 let store;
 let msAuth = null;
@@ -302,12 +304,13 @@ function render() {
     const all = items();
     const loading = firstLoad();
     const view = {
-      today: () => taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()), loading }),
+      today: () => todayCheckinCard(all, now, loading) + taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()), loading }),
       inbox: () => views.inbox(all, store.allExtracted(), { loading }),
       tasks: () => taskViews.tasksScreen(all, now, { context: state.tasksContext, contexts: contextList(settings()), mode: state.tasksMode, extracted: store.allExtracted(), projectsHtml: projectViews.projectStrip(all), loading }),
       ideas: () => ideaViews.ideasScreen(all, { show: state.ideasShow, context: state.ideasContext, contexts: contextList(settings()), extracted: store.allExtracted(), loading }),
       inspire: () => views.inspire(all),
       music: () => views.music(musicViewState()),
+      patterns: () => checkinViews.patternsScreen(all, checkin.dayKey(now), { weeks: state.patternWeeks, dietOptions: dietOptions() }),
       search: () => searchViews.searchScreen({
         query: state.searchQuery, filters: state.searchFilters, contexts: contextList(settings()),
         projects: all.filter((i) => i.kind === 'project' && i.status !== 'done'), moreOpen: state.searchMore,
@@ -315,6 +318,7 @@ function render() {
       }),
     }[state.view]();
     const typing = document.activeElement?.matches?.('[data-search-input]') ? document.activeElement : null;
+    const patScroll = app.querySelector('.pat-scroll')?.scrollLeft ?? null;
     app.innerHTML = `${views.header(theme, now, statusLine(), { syncing: state.syncing })}${['today', 'inbox'].includes(state.view) ? views.captureBar() : ''}<main>${view}</main>${views.bottomNav(state.view, all)}`;
     // The header animations restart with each re-draw; start them where they were.
     // On #app so the header and the loading line both inherit it.
@@ -322,6 +326,7 @@ function render() {
     markArrivals(all);
     resolveMedia(app);
     keepSearchFocus(typing);
+    keepPatternsScroll(patScroll);
     refreshProjectPage();
   });
 }
@@ -1161,6 +1166,154 @@ function saveProjectTask() {
   toast('Task added');
 }
 
+// ---------- brain check-in ----------
+
+const SKIP_KEY = 'secondbrain-checkin-skipped'; // this device only: the day the card was skipped
+function skippedDay() {
+  try { return localStorage.getItem(SKIP_KEY); } catch { return null; }
+}
+
+const dietOptions = () => checkin.dietList(settings());
+
+// Hidden while the first sync runs, so a check-in made elsewhere today isn't missed.
+function todayCheckinCard(all, now, loading) {
+  if (loading) return '';
+  const day = checkin.dayKey(now);
+  const c = checkin.checkinFor(all, day);
+  return checkinViews.checkinCard(checkin.cardState(c, skippedDay(), day), {
+    checkin: c, dietOptions: dietOptions(), hasAny: all.some((i) => i.kind === 'checkin'),
+  });
+}
+
+// The grid opens on the newest day (right); a re-draw keeps where it was scrolled.
+function keepPatternsScroll(before) {
+  const box = state.view === 'patterns' && app.querySelector('.pat-scroll');
+  if (!box) return;
+  if (state.patternsToEnd || before === null) box.scrollLeft = box.scrollWidth;
+  else box.scrollLeft = before;
+  state.patternsToEnd = false;
+}
+
+function openPatterns() {
+  state.view = 'patterns';
+  state.patternsToEnd = true;
+  window.scrollTo(0, 0);
+  render();
+}
+
+let checkinState = null; // { day, back }
+
+// The day's check-in, or a blank one that is only saved once something is answered.
+function currentCheckin() {
+  return checkin.checkinFor(items(), checkinState.day) ?? checkin.newCheckin(checkinState.day, new Date());
+}
+
+function saveCheckin(next) {
+  if (!store.get(next.id) && checkin.isEmpty(next)) return;
+  save(next);
+}
+
+function openCheckin(day, back = null) {
+  if (day > checkin.dayKey(new Date())) return; // no check-ins for days still to come
+  checkinState = { day, back };
+  showCheckinSheet({ top: true });
+}
+
+// Paints in place when already open, so dot taps don't replay the entrance.
+function showCheckinSheet({ top = false, focus = null } = {}) {
+  if (!checkinState) return;
+  const html = checkinViews.checkinSheet(currentCheckin(), { today: checkin.dayKey(new Date()), dietOptions: dietOptions() });
+  const shown = overlay.querySelector('.sheet > .checkin-sheet')?.parentElement;
+  const body = shown ?? sheet.open(html, () => { commitCheckinForm(); checkinState = null; render(); }, checkinState.back);
+  if (shown) {
+    const scroll = body.scrollTop;
+    body.innerHTML = html;
+    body.scrollTop = scroll;
+  }
+  if (top) body.scrollTop = 0;
+  if (focus) body.querySelector(focus)?.focus({ preventScroll: true });
+  const form = body.querySelector('form');
+  form.addEventListener('submit', (event) => event.preventDefault());
+  form.addEventListener('change', commitCheckinForm);
+  return body;
+}
+
+// Typed fields are kept as they change, and before anything else touches the check-in.
+function commitCheckinForm() {
+  const form = overlay.querySelector('form.checkin-sheet');
+  if (!form || !checkinState || form.dataset.day !== checkinState.day) return;
+  const c = currentCheckin();
+  const now = new Date();
+  let next = c;
+  const notes = form.notes.value.trim();
+  if (notes !== String(c.notes ?? '').trim()) next = checkin.setNotes(next, notes, now);
+  const dietNote = form.dietNote.value.trim();
+  if (dietNote !== String(c.dietNote ?? '').trim()) next = checkin.setDietNote(next, dietNote, now);
+  const typed = form.comedownAt.value.slice(0, 5);
+  const at = /^([01]\d|2[0-3]):[0-5]\d$/.test(typed) ? typed : null;
+  if (at !== (c.comedownAt ?? null)) next = checkin.setComedown(next, next.comedown ?? null, at, now);
+  if (next !== c) saveCheckin(next);
+}
+
+// A dot or chip tap: fn(checkin, now) returns the changed check-in.
+function changeCheckin(fn, el) {
+  if (!checkinState) return;
+  commitCheckinForm();
+  saveCheckin(fn(currentCheckin(), new Date()));
+  const same = ['action', 'feeling', 'value', 'id'].filter((k) => el.dataset[k] != null)
+    .map((k) => `[data-${k}="${CSS.escape(el.dataset[k])}"]`).join('');
+  showCheckinSheet({ focus: same });
+}
+
+// ---------- diet editor (like contexts) ----------
+
+let dietRows = null; // [{ id|null, emoji, name }]
+
+function readDietRows() {
+  const form = overlay.querySelector('form.diet-sheet');
+  if (!form || !dietRows) return;
+  form.querySelectorAll('.ctx-row').forEach((row, i) => {
+    dietRows[i] = { ...dietRows[i], emoji: row.querySelector('[name="emoji"]').value.trim(), name: row.querySelector('[name="name"]').value.trim() };
+  });
+}
+
+// Back to the check-in sheet it was opened from, at the diet chips.
+function backToCheckin() {
+  if (!checkinState) return;
+  showCheckinSheet()?.querySelector('.ck-edit-diet')?.scrollIntoView({ block: 'center' });
+}
+
+function showDietSheet() {
+  const body = sheet.open(checkinViews.dietSheet(dietRows), () => { dietRows = null; }, backToCheckin);
+  body.querySelector('form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveDiet();
+  });
+  return body;
+}
+
+function saveDiet() {
+  readDietRows();
+  const stored = store.get(SETTINGS_ID);
+  // Only a real settings item gains dietOptions. Making one from the stub is
+  // safe only when there is no OneDrive copy it could beat: not signed in, or
+  // a sync has listed what is there.
+  if (!stored && signedInNow() && !state.syncedOnce) {
+    toast('Not saved yet: still loading from OneDrive. Try again in a moment.');
+    return;
+  }
+  const before = dietOptions();
+  let list = dietRows.filter((d) => d.id).map(({ id, emoji, name }) => ({
+    id, emoji: emoji || '🍽️', name: name || before.find((d) => d.id === id)?.name || id,
+  }));
+  for (const d of dietRows.filter((r) => !r.id && r.name)) list = addContext(list, { emoji: d.emoji || '🍽️', name: d.name });
+  store.save({ ...(stored ?? settings()), dietOptions: list, updatedAt: new Date().toISOString() }).catch(() => toast(STORAGE_FULL));
+  dietRows = null;
+  sheet.close();
+  render();
+  toast('Diet list saved');
+}
+
 // ---------- contexts editor ----------
 
 let contextRows = null; // [{ id|null, emoji, name }]
@@ -1257,7 +1410,8 @@ const actions = {
   'search-clear'() { state.searchFilters = {}; render(); },
   'search-pick'(el) {
     const item = store.get(el.dataset.id);
-    if (item?.kind === 'idea') openIdeaSheet(item.id);
+    if (item?.kind === 'checkin') openCheckin(item.day);
+    else if (item?.kind === 'idea') openIdeaSheet(item.id);
     else if (item?.kind === 'project') openProject(item.id);
     else if (item?.kind === 'inspiration') openPage(item.id);
     else if (item?.kind === 'task') {
@@ -1463,6 +1617,49 @@ const actions = {
     releaseWaiters();
   },
   'sheet-close'() { commitTaskForm(); taskSheetState = null; sheet.close(); },
+  'checkin-open'() { openCheckin(checkin.dayKey(new Date())); },
+  'checkin-day'(el) { openCheckin(el.dataset.day); },
+  'checkin-skip'() {
+    try { localStorage.setItem(SKIP_KEY, checkin.dayKey(new Date())); } catch { /* the card just stays */ }
+    render();
+    toast('Skipped for today');
+  },
+  'checkin-done'() { commitCheckinForm(); checkinState = null; sheet.close(); render(); },
+  'checkin-patterns'() {
+    if (checkinState) { commitCheckinForm(); checkinState = null; sheet.close(); }
+    openPatterns();
+  },
+  'patterns-close'() { state.view = 'today'; window.scrollTo(0, 0); render(); },
+  'patterns-weeks'(el) { state.patternWeeks = Number(el.dataset.weeks) || 8; state.patternsToEnd = true; render(); },
+  'ck-mood'(el) {
+    const v = Number(el.dataset.value);
+    changeCheckin((c, now) => checkin.setMood(c, el.dataset.feeling, c.moods?.[el.dataset.feeling] === v ? null : v, now), el);
+  },
+  'ck-comedown'(el) {
+    const v = Number(el.dataset.value);
+    changeCheckin((c, now) => checkin.setComedown(c, c.comedown === v ? null : v, c.comedownAt ?? null, now), el);
+  },
+  'ck-diet'(el) { changeCheckin((c, now) => checkin.toggleDiet(c, el.dataset.id, now), el); },
+  'diet-edit'() {
+    commitCheckinForm();
+    dietRows = dietOptions().map(({ id, emoji, name }) => ({ id, emoji, name }));
+    showDietSheet();
+  },
+  'diet-add'() {
+    readDietRows();
+    dietRows.push({ id: null, emoji: '', name: '' });
+    const body = showDietSheet();
+    body.querySelectorAll('.ctx-row [name="emoji"]')[dietRows.length - 1]?.focus();
+  },
+  'diet-remove'(el) {
+    readDietRows();
+    const i = Number(el.dataset.index);
+    const row = dietRows[i];
+    // eslint-disable-next-line no-alert
+    if (!row || !window.confirm(`Remove ${[row.emoji, row.name].filter(Boolean).join(' ') || 'this one'}? Past check-ins keep it.`)) return;
+    dietRows.splice(i, 1);
+    showDietSheet();
+  },
   'contexts-edit'() {
     contextRows = contextList(settings()).map(({ id, emoji, name }) => ({ id, emoji, name }));
     showContextsSheet();
@@ -1679,8 +1876,10 @@ document.addEventListener('click', (event) => {
 
 document.addEventListener('click', (event) => {
   const el = event.target.closest('[data-action]');
-  if (!el) return;
-  actions[el.dataset.action]?.(el, event);
+  if (el) { actions[el.dataset.action]?.(el, event); return; }
+  // A tap anywhere in a day's column on the Patterns grid opens that day (the day header is the button).
+  const cell = event.target.closest('.pat td[data-cell-day]');
+  if (cell) openCheckin(cell.dataset.cellDay);
 });
 
 // ---------- sync ----------
@@ -1816,6 +2015,7 @@ async function syncNow() {
   try {
     started = syncStarted();
     await store.sync();
+    state.syncedOnce = true;
     state.authProblem = false;
     processReminders();
     moveLocalMedia().catch(() => {});

@@ -8,9 +8,10 @@ import { QUADRANTS } from '../grid.js';
 import { TIMEFRAMES, TIMEFRAME_LABEL } from '../tasks.js';
 import { fold, highlight } from '../search.js';
 import { contextFilter } from './tasks.js';
+import { dayLabel } from '../checkin.js';
 
-const KINDS = [['', 'All'], ['idea', 'Ideas'], ['link', 'Links'], ['task', 'Tasks'], ['project', 'Projects'], ['inspiration', 'Inspiration']];
-const ORDER = [['task', 'Tasks'], ['project', 'Projects'], ['idea', 'Ideas'], ['link', 'Links'], ['inspiration', 'Inspiration']];
+const KINDS = [['', 'All'], ['idea', 'Ideas'], ['link', 'Links'], ['task', 'Tasks'], ['project', 'Projects'], ['inspiration', 'Inspiration'], ['checkin', 'Check-ins']];
+const ORDER = [['task', 'Tasks'], ['project', 'Projects'], ['idea', 'Ideas'], ['link', 'Links'], ['inspiration', 'Inspiration'], ['checkin', 'Check-in']];
 const KIND_EMOJI = { Link: '🔗', Photo: '📷', 'Voice note': '🎙️', Drawing: '🎨', Idea: '💡' };
 const PER_GROUP = 30;
 
@@ -73,7 +74,7 @@ function matchLine(item, title, query, { extracted, itemsById }) {
   const w = item.waitingOn;
   const waitText = w?.type === 'external' ? w.what : w?.type === 'item' ? itemsById.get(w.id)?.text : null;
   const fields = [
-    item.note, item.firstStep, item.goal, item.body?.replace(/[*_#>`]+/g, ''), waitText && `Waiting on ${waitText}`,
+    item.note, item.notes, item.dietNote && `Diet: ${item.dietNote}`, item.firstStep, item.goal, item.body?.replace(/[*_#>`]+/g, ''), waitText && `Waiting on ${waitText}`,
     ex?.linkSummary, ex?.transcript, ex?.description, ex?.textInImage, ex?.linkTitle,
     source?.text, sourceEx?.transcript, sourceEx?.description, sourceEx?.textInImage, sourceEx?.linkTitle, sourceEx?.linkSummary,
   ];
@@ -99,6 +100,8 @@ function rowParts(item, extracted) {
     }
     case 'project':
       return { badge: item.emoji || '📁', title: item.name || 'Untitled project', sub: 'Project' };
+    case 'checkin':
+      return { badge: '🧠', title: dayLabel(item.day), sub: 'Check-in' };
     default:
       return { badge: '✨', title: item.text || 'Untitled page', sub: 'Inspiration' };
   }
@@ -121,7 +124,7 @@ function hitRow(item, query, ctx) {
 // results: from search(); ctx: { extracted: Map, items, searching } — searching: a query or a filter is set.
 export function searchResults(results, query, { extracted = null, items = [], searching = false } = {}) {
   if (!searching) {
-    return '<p class="empty">Search ideas, tasks, projects and pages, including what was said in voice notes, seen in photos and written on linked pages.</p>';
+    return '<p class="empty">Search ideas, tasks, projects, pages and check-in notes, including what was said in voice notes, seen in photos and written on linked pages.</p>';
   }
   const total = ORDER.reduce((n, [g]) => n + results[g].length, 0);
   const count = `<p class="search-count" role="status">${total ? `${total} found` : 'Nothing found'}</p>`;

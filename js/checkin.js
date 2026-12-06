@@ -119,3 +119,24 @@ export function patternGrid(items, today, weeks) {
     count: live.filter(Boolean).length,
   };
 }
+
+// The Today card: 'done' once today has an answer, 'skipped' if skipped today
+// (a skip lasts for that day only), otherwise 'todo'.
+export function cardState(checkin, skippedDay, today) {
+  if (checkin && !isEmpty(checkin)) return 'done';
+  return skippedDay === today ? 'skipped' : 'todo';
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// 'Sun 6 Dec' for '2026-12-06'.
+export function dayLabel(day) {
+  const [y, m, d] = parseDay(day);
+  return `${WEEKDAYS[new Date(y, m - 1, d, 12).getDay()]} ${d} ${MONTHS[m - 1]}`;
+}
+
+export const weekdayOf = (day) => {
+  const [y, m, d] = parseDay(day);
+  return new Date(y, m - 1, d, 12).getDay();
+};
