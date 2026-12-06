@@ -4,6 +4,7 @@ import { createStore } from './store.js';
 import { createIdbCache } from './idb.js';
 import { createLocalBackend } from './backends/local.js';
 import { dailyTheme } from './art.js';
+import { quietForSilent } from './auth-ms.js';
 import * as views from './views.js';
 import * as taskViews from './views/tasks.js';
 import { dropTarget, moved } from './views/grid-drag.js';
@@ -316,7 +317,8 @@ function render() {
     const typing = document.activeElement?.matches?.('[data-search-input]') ? document.activeElement : null;
     app.innerHTML = `${views.header(theme, now, statusLine(), { syncing: state.syncing })}${['today', 'inbox'].includes(state.view) ? views.captureBar() : ''}<main>${view}</main>${views.bottomNav(state.view, all)}`;
     // The header animations restart with each re-draw; start them where they were.
-    app.querySelector('.hero')?.style.setProperty('--hero-t', `${(performance.now() / 1000).toFixed(2)}s`);
+    // On #app so the header and the loading line both inherit it.
+    app.style.setProperty('--hero-t', `${(performance.now() / 1000).toFixed(2)}s`);
     markArrivals(all);
     resolveMedia(app);
     keepSearchFocus(typing);
@@ -1369,6 +1371,7 @@ const actions = {
       return marked ? ideas.markIdeaDone(idea, now) : ideas.markIdeaNotDone(idea, now);
     });
     if (marked !== null) toast(marked ? 'Idea done. Tap ✓ Done again to undo.' : 'Idea back in play');
+    if (marked) releaseWaiters();
   },
   'idea-task'() {
     if (!ideaSheetState) return;
@@ -1572,7 +1575,11 @@ const actions = {
     if (!item) { toast('Nothing to pick from yet'); return; }
     sheet.open(taskViews.pickSheet(item));
   },
-  'ms-signin'() { msAuth?.signIn(); },
+  async 'ms-signin'() {
+    if (!msAuth) return;
+    await store.settled(); // every save is in the local cache before the page leaves
+    msAuth.signIn();
+  },
   'google-connect'() { connectGoogle(); },
   'accounts-open'() { openAccounts(); },
   // Forgets the sign-in on this device only. The local cache and outbox stay,
@@ -1737,14 +1744,50 @@ function syncEnded(start) {
 // ask with "Sign in to OneDrive again". Never loops: msAuth allows one silent
 // try per 10 minutes and none after one fails. Never while something is open
 // or being typed, and only once every save is in the local cache (outbox too).
+let lastInputAt = -Infinity;
+for (const type of ['pointerdown', 'keydown']) {
+  document.addEventListener(type, () => { lastInputAt = performance.now(); }, { capture: true, passive: true });
+}
+
+const quietNow = () => quietForSilent({
+  sheetOpen: Boolean(overlay.firstChild),
+  viewerOpen: Boolean(document.querySelector('.viewer')),
+  typing: Boolean(document.activeElement?.matches?.('input, textarea, [contenteditable]')),
+  hidden: document.visibilityState !== 'visible',
+  playing: Boolean(player?.playing),
+  lastInputAt,
+  now: performance.now(),
+});
+
+// Covers the page while it leaves for Microsoft, so nothing typed in the
+// last moment before the redirect can be lost.
+function showRenewingCover() {
+  const cover = document.createElement('div');
+  cover.className = 'renewing';
+  cover.setAttribute('role', 'alertdialog');
+  cover.setAttribute('aria-modal', 'true');
+  cover.setAttribute('aria-label', 'Renewing your OneDrive sign-in');
+  cover.tabIndex = -1;
+  cover.innerHTML = '<p>Renewing your OneDrive sign-in…</p>';
+  const swallow = (event) => { event.preventDefault(); event.stopPropagation(); };
+  document.addEventListener('keydown', swallow, true);
+  document.body.append(cover);
+  document.activeElement?.blur?.();
+  cover.focus();
+  return () => { document.removeEventListener('keydown', swallow, true); cover.remove(); };
+}
+
 async function onAuthError() {
   if (!msAuth?.isSignedIn()) { state.authProblem = false; return; } // signed out: the status line offers sign-in
-  const busy = overlay.firstChild || document.querySelector('.viewer')
-    || document.activeElement?.matches?.('input, textarea, [contenteditable]')
-    || document.visibilityState !== 'visible';
-  if (!busy && msAuth.canTrySilent()) {
+  if (quietNow() && msAuth.canTrySilent()) {
     await store.settled();
-    if (await msAuth.signIn({ silent: true })) return; // leaving for Microsoft
+    // Checked again after the wait, and the cover goes up in the same step,
+    // so no tap or typing can slip in before the page leaves.
+    if (quietNow() && msAuth.canTrySilent()) {
+      const uncover = showRenewingCover();
+      if (await msAuth.signIn({ silent: true }).catch(() => false)) return; // leaving for Microsoft
+      uncover();
+    }
   }
   state.authProblem = true;
 }

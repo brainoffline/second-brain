@@ -221,3 +221,28 @@ test('signOut also forgets the silent-renewal bookkeeping', async () => {
   assert.equal(back.storage.getItem('ms.silentAt'), null);
   assert.equal(back.storage.getItem('ms.silentFailed'), null);
 });
+
+test('a silent return with a code but a missing or wrong state is a silent failure', async () => {
+  for (const which of ['wrong', 'missing']) {
+    const e = await signedIn([]);
+    await e.auth.signIn({ silent: true });
+    if (which === 'missing') e.storage.removeItem('ms.state');
+    const back = env({ search: '?code=CODE&state=NOT-OURS', data: e.data });
+    assert.deepEqual(await back.auth.handleRedirect(), { silentFailed: true }, which);
+    assert.equal(back.calls.length, 0, 'no token request');
+    assert.equal(back.history.replaced, '/brain/');
+    back.tick(60 * MIN);
+    assert.equal(back.auth.canTrySilent(), false);
+  }
+});
+
+test('quietForSilent: only when nothing is open, typed, playing or just touched', async () => {
+  const { quietForSilent } = await import('../js/auth-ms.js');
+  const calm = { sheetOpen: false, viewerOpen: false, typing: false, hidden: false, playing: false, lastInputAt: -Infinity, now: 10_000 };
+  assert.equal(quietForSilent(calm), true);
+  for (const key of ['sheetOpen', 'viewerOpen', 'typing', 'hidden', 'playing']) {
+    assert.equal(quietForSilent({ ...calm, [key]: true }), false, key);
+  }
+  assert.equal(quietForSilent({ ...calm, lastInputAt: 8_500 }), false, 'touched 1.5 s ago');
+  assert.equal(quietForSilent({ ...calm, lastInputAt: 7_900 }), true, 'touched 2.1 s ago');
+});

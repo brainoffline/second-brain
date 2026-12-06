@@ -20,6 +20,14 @@ async function challengeFor(verifier) {
   return base64url(new Uint8Array(digest));
 }
 
+// A silent renewal leaves the page, so it only happens when nothing would be
+// lost or cut off: no sheet or viewer open, nothing being typed, no music
+// playing, the page visible, and no tap or key press in the last 2 s.
+export const QUIET_INPUT_MS = 2000;
+export function quietForSilent({ sheetOpen, viewerOpen, typing, hidden, playing, lastInputAt, now }) {
+  return !sheetOpen && !viewerOpen && !typing && !hidden && !playing && now - lastInputAt >= QUIET_INPUT_MS;
+}
+
 const authError = (message) => Object.assign(new Error(message), { code: 'auth' });
 
 export function createMsAuth({
@@ -134,6 +142,8 @@ export function createMsAuth({
             redirect_uri: redirectUri(),
             code_verifier: verifier,
           });
+        } else if (wasSilent) {
+          return silentFailed(); // a code we can't match to our own request
         }
         return {};
       } catch (error) {

@@ -131,10 +131,12 @@ h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 8px; le
   content: ''; position: absolute; top: 0; bottom: 0; left: 30%; width: 40%; border-radius: 1px;
   background: linear-gradient(90deg, transparent, var(--s1), var(--s2), var(--s3), transparent);
   animation: sync-sweep 2.4s ease-in-out infinite;
+  animation-delay: calc(-1 * var(--hero-t, 0s));
 }
 .spark {
   position: absolute; top: -2px; font-size: 12px; line-height: 1; opacity: 0.85;
   animation: twinkle 2.8s ease-in-out infinite;
+  animation-delay: calc(var(--sd, 0s) - var(--hero-t, 0s));
 }
 .sync-line {
   --s1: color-mix(in srgb, var(--a1) 75%, var(--spark-mix));
@@ -142,10 +144,10 @@ h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 8px; le
   --s3: color-mix(in srgb, var(--a3) 75%, var(--spark-mix));
   --s4: color-mix(in srgb, var(--a4) 75%, var(--spark-mix));
 }
-.spark-1 { left: 18%; color: var(--s1); animation-delay: -0.2s; }
-.spark-2 { left: 41%; color: var(--s2); animation-delay: -1.1s; font-size: 9px; top: 0; }
-.spark-3 { left: 63%; color: var(--s3); animation-delay: -1.9s; }
-.spark-4 { left: 84%; color: var(--s4); animation-delay: -0.7s; font-size: 9px; top: 0; }
+.spark-1 { left: 18%; color: var(--s1); --sd: -0.2s; }
+.spark-2 { left: 41%; color: var(--s2); --sd: -1.1s; font-size: 9px; top: 0; }
+.spark-3 { left: 63%; color: var(--s3); --sd: -1.9s; }
+.spark-4 { left: 84%; color: var(--s4); --sd: -0.7s; font-size: 9px; top: 0; }
 @keyframes sync-sweep { from { transform: translateX(-200%); } to { transform: translateX(250%); } }
 @keyframes twinkle {
   0%, 100% { opacity: 0.15; transform: scale(0.6) rotate(0deg); }
@@ -155,6 +157,13 @@ h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 8px; le
 /* A row that has just arrived (from a sync or a capture) fades in once. */
 .arrive { animation: arrive 0.6s ease-out both; }
 @keyframes arrive { from { opacity: 0; transform: translateY(4px); } }
+
+/* Up for the moment the page is leaving for a silent OneDrive renewal. */
+.renewing {
+  position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 24px;
+  background: color-mix(in srgb, var(--page) 88%, transparent); color: var(--text);
+  font-weight: 600; text-align: center; outline: none;
+}
 
 .status { font-size: 13px; color: var(--muted); padding: 0 4px; }
 .status-btn { text-decoration: underline; color: var(--text); min-height: 44px; }
