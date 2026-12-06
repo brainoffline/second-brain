@@ -32,15 +32,34 @@ export function editIdea(idea, patch, now) {
   return { ...idea, ...own, updatedAt: now.toISOString() };
 }
 
+// Done ideas stay kept (status 'kept'), with done: true and doneAt, so older
+// copies and migration see an ordinary kept idea.
+export const isDoneIdea = (i) => i?.kind === 'idea' && i.done === true;
+export const markIdeaDone = (idea, now) => ({ ...idea, done: true, doneAt: now.toISOString(), updatedAt: now.toISOString() });
+export const markIdeaNotDone = (idea, now) => ({ ...idea, done: false, doneAt: null, updatedAt: now.toISOString() });
+
+// True when the idea has at least one task made from it and every one of them is done or dropped.
+export function ideaReadyToBeDone(idea, items) {
+  if (isDoneIdea(idea)) return false;
+  const made = items.filter((i) => i.kind === 'task' && i.sourceIdeaId === idea.id);
+  return made.length > 0 && made.every((t) => t.state === 'done' || t.state === 'dropped');
+}
+
 const ideasWith = (items, status) => items.filter((i) => i.kind === 'idea' && i.status === status);
 
 export function inboxIdeas(items) {
-  return ideasWith(items, 'inbox').sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return ideasWith(items, 'inbox').filter((i) => !isDoneIdea(i)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
+// show: 'all' (done ones too), 'done' (only those), or a kind: 'links', 'photos', 'voice', 'drawings'.
 export function keptIdeas(items, { show = 'all', context = null } = {}) {
+  const shows = (i) => {
+    if (show === 'all') return true;
+    if (show === 'done') return isDoneIdea(i);
+    return show === 'links' ? Boolean(i.url) : i.media?.type === MEDIA_FOR_SHOW[show];
+  };
   return ideasWith(items, 'kept')
-    .filter((i) => show === 'all' || (show === 'links' ? Boolean(i.url) : i.media?.type === MEDIA_FOR_SHOW[show]))
+    .filter(shows)
     .filter((i) => !context || (i.contexts ?? []).includes(context))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

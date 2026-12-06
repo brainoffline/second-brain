@@ -36,7 +36,8 @@ export function placeOnGrid(item, quadrantId, now) {
   return touch(item, changes, now);
 }
 
-const onGrid = (i) => (isTask(i) ? i.state === 'open' : i.kind === 'idea' && (i.status === 'inbox' || i.status === 'kept'));
+// A done idea is finished with: off the grid, out of the tray and the let-go nudges.
+const onGrid = (i) => (isTask(i) ? i.state === 'open' : i.kind === 'idea' && (i.status === 'inbox' || i.status === 'kept') && i.done !== true);
 
 export function gridItems(items, { context = null } = {}) {
   const out = { do: [], plan: [], quick: [], drop: [], tray: [] };

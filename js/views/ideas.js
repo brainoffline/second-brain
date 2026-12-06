@@ -3,7 +3,7 @@
 
 import { esc, mediaHtml, itemTitle, ideaText, LOADING_NOTE } from '../views.js';
 import { domainOf } from '../model.js';
-import { keptIdeas, ideaKindLabel } from '../ideas.js';
+import { keptIdeas, ideaKindLabel, isDoneIdea, ideaReadyToBeDone } from '../ideas.js';
 import { quadrantOf } from '../grid.js';
 import { openTasks } from '../tasks.js';
 import { waitingLabel } from '../waiting.js';
@@ -11,7 +11,7 @@ import { contextFilter } from './tasks.js';
 import { extractedHtml } from './process.js';
 import { contextChips, gridHtml, projectChips, waitChip } from './task-fields.js';
 
-const SHOWS = [['all', 'All'], ['links', 'Links'], ['photos', 'Photos'], ['voice', 'Voice'], ['drawings', 'Drawings']];
+const SHOWS = [['all', 'All'], ['links', 'Links'], ['photos', 'Photos'], ['voice', 'Voice'], ['drawings', 'Drawings'], ['done', 'Done']];
 
 // An address synced from a file could say anything: only http(s) becomes a link.
 export function safeHref(url) {
@@ -72,10 +72,11 @@ function rowParts(idea, ex) {
 function ideaRow(idea, ex) {
   const { lead, body, label } = rowParts(idea, ex);
   return `
-  <li class="row idea-row">
-    <button type="button" class="idea-open" data-action="idea-open" data-id="${esc(idea.id)}" aria-label="Open ${esc(truncate(label, 60))}"></button>
+  <li class="row idea-row${isDoneIdea(idea) ? ' done' : ''}">
+    <button type="button" class="idea-open" data-action="idea-open" data-id="${esc(idea.id)}" aria-label="Open ${esc(truncate(label, 60))}${isDoneIdea(idea) ? ' (done)' : ''}"></button>
     ${lead}
     <span class="row-main static">${body}</span>
+    ${isDoneIdea(idea) ? '<span class="idea-done-mark" aria-hidden="true">✓</span>' : ''}
   </li>`;
 }
 
@@ -138,7 +139,11 @@ export function ideaSheet(idea, ctx) {
   const { items, contexts, projects = [], now, extracted = null, showProjects = false, waitPick = false } = ctx;
   return `
   <form class="sheet-body idea-sheet" data-form="idea-sheet" data-id="${esc(idea.id)}" novalidate>
-    <div class="card-label">${esc(ideaKindLabel(idea))}</div>
+    <div class="idea-sheet-top">
+      <div class="card-label">${esc(ideaKindLabel(idea))}</div>
+      ${idea.status === 'kept' ? `<button type="button" class="chip${isDoneIdea(idea) ? ' on' : ''}" data-action="idea-done" aria-pressed="${isDoneIdea(idea)}">✓ Done</button>` : ''}
+    </div>
+    ${idea.status === 'kept' && ideaReadyToBeDone(idea, items) ? '<button type="button" class="suggest-done" data-action="idea-done">Mark this idea done?</button>' : ''}
     ${linkHtml(idea, extracted)}
     ${mediaHtml(idea)}
     <label class="field"><span class="field-label">Idea</span>

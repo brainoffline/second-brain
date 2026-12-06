@@ -1360,6 +1360,16 @@ const actions = {
       }
     });
   },
+  // Toggles; tapping again (or ✓ Done in the sheet later) undoes it.
+  'idea-done'() {
+    let marked = null;
+    changeIdea((idea, now) => {
+      if (idea.status !== 'kept') return null;
+      marked = !ideas.isDoneIdea(idea);
+      return marked ? ideas.markIdeaDone(idea, now) : ideas.markIdeaNotDone(idea, now);
+    });
+    if (marked !== null) toast(marked ? 'Idea done. Tap ✓ Done again to undo.' : 'Idea back in play');
+  },
   'idea-task'() {
     if (!ideaSheetState) return;
     commitIdeaForm();

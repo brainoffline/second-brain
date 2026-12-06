@@ -525,6 +525,13 @@ mark { background: var(--a3); color: var(--ink-on-accent); border-radius: 3px; p
 /* The row's open button lies over it; a link's title sits above that and opens the page. */
 .ideas > * + * { margin-top: 10px; }
 .idea-row { position: relative; min-height: 64px; }
+.idea-row.done .row-title { color: var(--muted); }
+.idea-done-mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--day-bg); color: var(--day-ink); font-weight: 700; pointer-events: none; }
+.idea-sheet-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.suggest-done {
+  width: 100%; min-height: 44px; padding: 10px 14px; border-radius: 14px; text-align: left;
+  border: 2px dashed var(--a4); background: none; color: var(--text); font-weight: 600;
+}
 .idea-open { position: absolute; inset: 0; border-radius: inherit; }
 .idea-row .row-main { gap: 1px; }
 .idea-link { position: relative; z-index: 1; align-self: flex-start; max-width: 100%; color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
