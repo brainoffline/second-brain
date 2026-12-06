@@ -23,6 +23,7 @@ function waitsOnTransitively(startId, targetId, items) {
 
 export function waitOnItem(item, otherId, items, now) {
   if (otherId === item.id) throw new Error('self');
+  if (isReleased(items.find((i) => i.id === otherId))) throw new Error('finished');
   if (waitsOnTransitively(otherId, item.id, items)) throw new Error('cycle');
   return withWaiting(item, { type: 'item', id: otherId, since: now.toISOString() }, now);
 }
@@ -33,7 +34,7 @@ export const stopWaiting = (item, now) => withWaiting(item, null, now);
 // have synced to this device yet, so the item keeps waiting (stop it by hand).
 function isReleased(target) {
   if (!target) return false;
-  if (target.kind === 'idea') return target.status === 'discarded';
+  if (target.kind === 'idea') return target.status === 'discarded' || target.done === true;
   return target.state === 'done' || target.state === 'dropped';
 }
 
@@ -44,8 +45,10 @@ export function isWaiting(item, items) {
   return !isReleased(items.find((i) => i.id === w.id));
 }
 
-// Only live items are chased or released: open tasks, and ideas in the inbox or library.
-const isLive = (i) => (i.kind === 'task' ? i.state === 'open' : i.kind === 'idea' && (i.status === 'inbox' || i.status === 'kept'));
+// Only live items are chased or released: open tasks, and ideas in the inbox or library that are not done.
+const isLive = (i) => (i.kind === 'task'
+  ? i.state === 'open'
+  : i.kind === 'idea' && (i.status === 'inbox' || i.status === 'kept') && i.done !== true);
 
 export const releasedNow = (items) =>
   items.filter((i) => i.waitingOn?.type === 'item' && isLive(i) && !isWaiting(i, items));

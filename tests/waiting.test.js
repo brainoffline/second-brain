@@ -119,3 +119,20 @@ test('only live waiters are released: open tasks, inbox or kept ideas', () => {
   ];
   assert.deepEqual(releasedNow([...waiters, done]).map((i) => i.id), ['open', 'inbox', 'kept']);
 });
+
+test('an idea marked done releases what waits on it, like a binned one', () => {
+  const waiter = task('a', { waitingOn: { type: 'item', id: 'i', since: t0.toISOString() } });
+  assert.equal(isWaiting(waiter, [idea('i')]), true);
+  const done = idea('i', { done: true, doneAt: t0.toISOString() });
+  assert.equal(isWaiting(waiter, [done]), false);
+  assert.deepEqual(releasedNow([waiter, done]).map((i) => i.id), ['a']);
+});
+
+test('a done idea is not a wait target, and is no longer chased or released itself', () => {
+  const done = idea('i', { done: true });
+  assert.throws(() => waitOnItem(task('a'), 'i', [task('a'), done], t0), /finished/);
+  const doneWaiter = idea('d', { done: true, waitingOn: { type: 'external', what: 'x', since: t0.toISOString(), followUpDays: 1 } });
+  assert.deepEqual(followUpsDue([doneWaiter], day(5)), []);
+  const doneOnTask = idea('d', { done: true, waitingOn: { type: 'item', id: 't', since: t0.toISOString() } });
+  assert.deepEqual(releasedNow([doneOnTask, task('t', { state: 'done' })]), []);
+});

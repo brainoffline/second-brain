@@ -89,8 +89,9 @@ export function header(theme, now, status, { syncing = false } = {}) {
   ${status ? `<div class="status">${status}</div>` : ''}`;
 }
 
-// The Accounts sheet. Each service: { available, signedIn, problem } — available is
-// false when the app is not set up to use it, problem when OneDrive needs a fresh sign-in.
+// The Accounts sheet. Each service: { available, signedIn, problem, expired } — available is
+// false when the app is not set up to use it, problem when OneDrive needs a fresh sign-in,
+// expired when Google was connected but its token has run out.
 export function accountsSheet({ ms = {}, google = {} }) {
   const row = (name, status, buttons) => `
     <li class="account-row">
@@ -107,7 +108,9 @@ export function accountsSheet({ ms = {}, google = {} }) {
     ].join('')));
   }
   if (google.available) {
-    rows.push(row('Google Calendar', google.signedIn ? 'Connected' : 'Not connected',
+    const status = !google.signedIn ? 'Not connected'
+      : google.expired ? 'Expired — reconnects on your next calendar action' : 'Connected';
+    rows.push(row('Google Calendar', status,
       google.signedIn ? btn('google-signout', 'Sign out') : btn('google-connect', 'Connect', true)));
   }
   return `

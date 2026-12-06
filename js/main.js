@@ -250,7 +250,7 @@ async function connectGoogle() {
 function openAccounts() {
   sheet.open(views.accountsSheet({
     ms: { available: Boolean(msAuth), signedIn: Boolean(msAuth?.isSignedIn()), problem: state.authProblem },
-    google: { available: Boolean(reminders), signedIn: Boolean(reminders?.wasConnected()) },
+    google: { available: Boolean(reminders), signedIn: Boolean(reminders?.wasConnected()), expired: Boolean(reminders && !reminders.hasToken()) },
   }));
 }
 

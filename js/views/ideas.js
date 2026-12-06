@@ -153,7 +153,7 @@ export function ideaSheet(idea, ctx) {
     ${fromMacHtml(idea, extracted)}
     <div class="process-extras">
       <div class="chips">${contextChips(idea.contexts ?? [], extracted?.suggestedContexts ?? [], contexts, 'idea')}</div>
-      ${gridHtml(quadrantOf(idea), null, 'idea')}
+      ${isDoneIdea(idea) ? '' : gridHtml(quadrantOf(idea), null, 'idea')}
       <div class="chips">${projectChips(idea.projectId, projects, showProjects, 'idea')}</div>
       <div class="chips">${waitingHtml(idea, items, now, waitPick)}</div>
     </div>

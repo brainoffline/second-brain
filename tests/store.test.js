@@ -364,3 +364,23 @@ test('settled waits until a save is in the local cache, outbox included', async 
   assert.ok((await cache.get('items')).a, 'item cached');
   assert.deepEqual(await cache.get('outbox'), [{ type: 'item', id: 'a' }]);
 });
+
+test('settled also waits for a photo or recording saved with saveMedia', async () => {
+  // A cache whose writes take real time, like IndexedDB.
+  const inner = createMapCache();
+  const later = () => new Promise((r) => setTimeout(r, 5));
+  const cache = {
+    ...inner,
+    async set(k, v) { await later(); return inner.set(k, v); },
+    async update(k, fn) { await later(); return inner.update(k, fn); },
+  };
+  const backend = createMemoryBackend();
+  backend.failing = true;
+  const store = createStore({ backend, cache });
+  await store.load();
+  const blob = { size: 3 };
+  store.saveMedia('m1.jpg', blob); // not awaited
+  await store.settled();
+  assert.deepEqual(await inner.get('media:m1.jpg'), blob);
+  assert.deepEqual(await inner.get('outbox'), [{ type: 'media', file: 'm1.jpg' }]);
+});

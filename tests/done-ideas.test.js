@@ -95,3 +95,10 @@ test('the idea sheet suggests Done (dashed, on tap) when its tasks are all finis
   const done = markIdeaDone(idea, t1);
   assert.doesNotMatch(ideaSheet(done, sheetCtx([done, completeTask(task, t1)])), /Mark this idea done\?/);
 });
+
+test("a done idea's sheet has no grid placement (it cannot be on the grid)", () => {
+  const idea = kept('a');
+  assert.match(ideaSheet(idea, sheetCtx([idea])), /data-action="idea-grid"/);
+  const done = markIdeaDone(idea, t1);
+  assert.doesNotMatch(ideaSheet(done, sheetCtx([done])), /data-action="idea-grid"/);
+});

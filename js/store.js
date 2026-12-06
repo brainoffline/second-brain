@@ -269,10 +269,14 @@ export function createStore({ backend, cache, announce = () => {} }) {
     // Resolves as soon as the blob is stored locally; the upload runs in
     // the background so a slow network never holds up the capture.
     async saveMedia(file, blob) {
-      await cache.set(mediaKey(file), blob);
-      outbox.push({ type: 'media', file });
-      notify();
-      await persist();
+      const written = (async () => {
+        await cache.set(mediaKey(file), blob);
+        outbox.push({ type: 'media', file });
+        notify();
+        await persist();
+      })();
+      saving = saving.then(() => written).catch(() => {});
+      await written;
       store.sync().catch(() => {});
     },
 

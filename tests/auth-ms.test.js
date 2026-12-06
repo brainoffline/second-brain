@@ -180,3 +180,44 @@ test('signing in by hand clears an earlier silent failure', async () => {
   assert.equal(done.auth.isSignedIn(), true);
   assert.equal(done.auth.canTrySilent(), true);
 });
+
+test('a silent return with any other error is a silent failure too', async () => {
+  for (const error of ['server_error', 'temporarily_unavailable', 'access_denied', 'invalid_request']) {
+    const back = await silentReturn(error);
+    assert.deepEqual(await back.auth.handleRedirect(), { silentFailed: true }, error);
+    assert.equal(back.storage.getItem('ms.silentFailed'), '1');
+    assert.equal(back.history.replaced, '/brain/', 'address bar cleaned');
+    back.tick(60 * MIN);
+    assert.equal(await back.auth.signIn({ silent: true }), false, 'no further silent attempt');
+    assert.equal(back.location.assigned, null);
+  }
+});
+
+test('a silent return whose code exchange is rejected is a silent failure, with the address bar cleaned', async () => {
+  const e = await signedIn([]);
+  await e.auth.signIn({ silent: true });
+  const state = e.storage.getItem('ms.state');
+  const back = env({ search: `?code=CODE&state=${state}`, data: e.data, tokenReplies: [{ status: 400, body: {} }] });
+  assert.deepEqual(await back.auth.handleRedirect(), { silentFailed: true });
+  assert.equal(back.storage.getItem('ms.silentFailed'), '1');
+  assert.equal(back.history.replaced, '/brain/');
+  back.tick(60 * MIN);
+  assert.equal(back.auth.canTrySilent(), false);
+});
+
+test('a rejected exchange after a sign-in by hand still throws, but cleans the address bar', async () => {
+  const first = env();
+  await first.auth.signIn();
+  const back = env({ search: `?code=CODE&state=${first.storage.getItem('ms.state')}`, data: first.data, tokenReplies: [{ status: 400, body: {} }] });
+  await assert.rejects(back.auth.handleRedirect(), (error) => error.code === 'auth');
+  assert.equal(back.history.replaced, '/brain/');
+  assert.equal(back.storage.getItem('ms.silentFailed'), null);
+});
+
+test('signOut also forgets the silent-renewal bookkeeping', async () => {
+  const back = await silentReturn('login_required');
+  await back.auth.handleRedirect();
+  back.auth.signOut();
+  assert.equal(back.storage.getItem('ms.silentAt'), null);
+  assert.equal(back.storage.getItem('ms.silentFailed'), null);
+});

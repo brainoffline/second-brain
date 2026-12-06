@@ -9,7 +9,6 @@ const EXPIRY_MARGIN_MS = 60_000;
 // A silent renewal is a full-page redirect, so it is rationed: at most one per
 // 10 minutes, and none at all after one fails until the person signs in by hand.
 const SILENT_GAP_MS = 10 * 60_000;
-const SILENT_FAILURES = ['login_required', 'interaction_required', 'consent_required'];
 
 const base64url = (bytes) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -99,15 +98,20 @@ export function createMsAuth({
       return true;
     },
 
-    // Forgets this device's Microsoft sign-in. Nothing else is touched:
-    // the local copy of your data and unsent changes stay.
+    // Forgets this device's Microsoft sign-in, silent-renewal bookkeeping
+    // included. Nothing else is touched: the local copy of your data and
+    // unsent changes stay.
     signOut() {
-      for (const key of ['ms.tokens', 'ms.state', 'ms.verifier', 'ms.silent']) storage.removeItem(key);
+      for (const key of ['ms.tokens', 'ms.state', 'ms.verifier', 'ms.silent', 'ms.silentAt', 'ms.silentFailed']) {
+        storage.removeItem(key);
+      }
     },
 
     // Call once on page load. Completes a sign-in if this load is the
-    // return trip from Microsoft. Returns { silentFailed: true } when a silent
-    // attempt came back needing the person; that is never retried on its own.
+    // return trip from Microsoft. If the trip was a silent attempt, anything
+    // short of a working sign-in (any error, or a code that cannot be
+    // exchanged) returns { silentFailed: true } and is never retried on its
+    // own. The address bar is always cleaned.
     async handleRedirect() {
       const params = new URLSearchParams(location.search);
       if (!params.has('code') && !params.has('error')) return {};
@@ -117,22 +121,27 @@ export function createMsAuth({
       storage.removeItem('ms.state');
       storage.removeItem('ms.verifier');
       storage.removeItem('ms.silent');
-      const silentFailed = wasSilent && SILENT_FAILURES.includes(params.get('error'));
-      if (silentFailed) {
+      const silentFailed = () => {
         storage.setItem('ms.silentFailed', '1');
-        history.replaceState({}, '', location.pathname);
         return { silentFailed: true };
+      };
+      try {
+        if (params.has('error')) return wasSilent ? silentFailed() : {};
+        if (expected && params.get('state') === expected) {
+          await requestTokens({
+            grant_type: 'authorization_code',
+            code: params.get('code'),
+            redirect_uri: redirectUri(),
+            code_verifier: verifier,
+          });
+        }
+        return {};
+      } catch (error) {
+        if (wasSilent) return silentFailed();
+        throw error;
+      } finally {
+        history.replaceState({}, '', location.pathname);
       }
-      if (params.has('code') && expected && params.get('state') === expected) {
-        await requestTokens({
-          grant_type: 'authorization_code',
-          code: params.get('code'),
-          redirect_uri: redirectUri(),
-          code_verifier: verifier,
-        });
-      }
-      history.replaceState({}, '', location.pathname);
-      return {};
     },
 
     async getToken() {

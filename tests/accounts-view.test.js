@@ -35,3 +35,10 @@ test('nothing set up: says data stays on this device', () => {
   const html = accountsSheet({ ms: { available: false }, google: { available: false } });
   assert.match(html, /Saved on this device only/);
 });
+
+test('an expired Google token says it reconnects on the next calendar action', () => {
+  const html = accountsSheet({ ms: { available: false }, google: { available: true, signedIn: true, expired: true } });
+  assert.match(html, /Expired — reconnects on your next calendar action/);
+  assert.doesNotMatch(html, />Connected</);
+  assert.match(html, /data-action="google-signout"/);
+});
