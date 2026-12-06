@@ -2,12 +2,12 @@
 // soon as there is a connection), with a short wait before falling back to
 // the saved copy on a bad connection.
 
-const CACHE = 'secondbrain-shell-v16';
+const CACHE = 'secondbrain-shell-v17';
 const WAIT_MS = 4000;
 const SHELL = [
   './', 'index.html', 'styles.css', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
   'js/art.js', 'js/auth-google.js', 'js/auth-ms.js', 'js/backends/local.js', 'js/backends/memory.js', 'js/backends/onedrive.js',
-  'js/capture.js', 'js/celebrate/anims/_fade.js', 'js/celebrate/anims/_stage.js', 'js/celebrate/anims/balloon.js',
+  'js/capture.js', 'js/checkin.js', 'js/celebrate/anims/_fade.js', 'js/celebrate/anims/_stage.js', 'js/celebrate/anims/balloon.js',
   'js/celebrate/anims/basketball.js', 'js/celebrate/anims/bowling.js', 'js/celebrate/anims/bubbles.js',
   'js/celebrate/anims/butterfly.js', 'js/celebrate/anims/confetti.js', 'js/celebrate/anims/dandelion.js',
   'js/celebrate/anims/disco.js', 'js/celebrate/anims/dominoes.js', 'js/celebrate/anims/fireworks.js',

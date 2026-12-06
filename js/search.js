@@ -5,7 +5,7 @@ import { quadrantOf } from './grid.js';
 import { isWaiting } from './waiting.js';
 import { localDay } from './model.js';
 
-export const GROUPS = ['idea', 'link', 'task', 'project', 'inspiration'];
+export const GROUPS = ['idea', 'link', 'task', 'project', 'inspiration', 'checkin'];
 
 export const fold = (text) => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
@@ -18,6 +18,7 @@ const extractedText = (ex) => (ex ? EXTRACTED.map((k) => ex[k]) : []);
 export function searchText(item, ctx) {
   const { extracted, contexts = [], projectsById, itemsById } = ctx;
   const parts = [item.text, item.note, item.firstStep, item.url, item.body, item.name, item.goal];
+  if (item.kind === 'checkin') parts.push(item.notes, item.dietNote);
   parts.push(...extractedText(extracted?.get(item.id)));
   if (item.sourceIdeaId) {
     const source = itemsById?.get(item.sourceIdeaId);
@@ -47,6 +48,7 @@ function groupOf(item) {
     case 'task': return item.state === 'dropped' ? null : 'task';
     case 'project': return 'project';
     case 'inspiration': return 'inspiration';
+    case 'checkin': return 'checkin';
     default: return null;
   }
 }
@@ -62,7 +64,7 @@ function passes(item, group, f, items) {
   if (f.timeframe && item.timeframe !== f.timeframe) return false;
   if (f.waiting && !isWaiting(item, items)) return false;
   if (f.from || f.to) {
-    const on = localDay(new Date(item.createdAt));
+    const on = item.kind === 'checkin' ? item.day : localDay(new Date(item.createdAt));
     if ((f.from && on < f.from) || (f.to && on > f.to)) return false;
   }
   return true;
