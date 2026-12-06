@@ -105,10 +105,18 @@ h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 8px; le
 .hero-text { position: relative; padding: 16px 18px; }
 .hero-weekday { font-size: 14px; font-weight: 500; }
 .hero-date { font-size: 28px; font-weight: 700; line-height: 1.1; }
-.hero-search {
+.hero-search, .hero-accounts {
   position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; border-radius: 50%;
   display: grid; place-items: center; background: var(--surface); color: var(--text);
 }
+.hero-accounts { right: 58px; }
+
+/* Accounts sheet */
+.account-row { display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 1px solid var(--line); }
+.account-row:last-child { border-bottom: 0; }
+.account-row .row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.account-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.account-note { font-size: 14px; margin: 12px 0 0; }
 
 /* While syncing: a thin line in the gap under the header, with a few twinkling
    sparkles. It takes no space (the negative margin cancels the gap it adds), so

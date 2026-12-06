@@ -6,6 +6,10 @@ const AUTHORITY = 'https://login.microsoftonline.com/consumers/oauth2/v2.0';
 // music player can stream songs from the person's own folders.
 const SCOPE = 'Files.ReadWrite.AppFolder Files.Read offline_access';
 const EXPIRY_MARGIN_MS = 60_000;
+// A silent renewal is a full-page redirect, so it is rationed: at most one per
+// 10 minutes, and none at all after one fails until the person signs in by hand.
+const SILENT_GAP_MS = 10 * 60_000;
+const SILENT_FAILURES = ['login_required', 'interaction_required', 'consent_required'];
 
 const base64url = (bytes) =>
   btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -50,6 +54,7 @@ export function createMsAuth({
       expiresAt: now() + body.expires_in * 1000,
     };
     storage.setItem('ms.tokens', JSON.stringify(tokens));
+    storage.removeItem('ms.silentFailed');
     return tokens;
   }
 
@@ -58,11 +63,28 @@ export function createMsAuth({
       return readTokens() !== null;
     },
 
-    async signIn() {
+    // True when a silent renewal may be tried now.
+    canTrySilent() {
+      if (storage.getItem('ms.silentFailed')) return false;
+      const at = Number(storage.getItem('ms.silentAt'));
+      return !at || now() - at >= SILENT_GAP_MS;
+    },
+
+    // { silent: true } asks Microsoft to sign in without showing anything
+    // (prompt=none). Returns false, without leaving the page, if a silent
+    // attempt is not allowed now.
+    async signIn({ silent = false } = {}) {
+      if (silent && !this.canTrySilent()) return false;
       const state = randomString(16);
       const verifier = randomString(48);
       storage.setItem('ms.state', state);
       storage.setItem('ms.verifier', verifier);
+      if (silent) {
+        storage.setItem('ms.silentAt', String(now()));
+        storage.setItem('ms.silent', '1');
+      } else {
+        storage.removeItem('ms.silent');
+      }
       const query = new URLSearchParams({
         client_id: clientId,
         response_type: 'code',
@@ -71,19 +93,36 @@ export function createMsAuth({
         state,
         code_challenge: await challengeFor(verifier),
         code_challenge_method: 'S256',
+        ...(silent ? { prompt: 'none' } : {}),
       });
       location.assign(`${AUTHORITY}/authorize?${query}`);
+      return true;
+    },
+
+    // Forgets this device's Microsoft sign-in. Nothing else is touched:
+    // the local copy of your data and unsent changes stay.
+    signOut() {
+      for (const key of ['ms.tokens', 'ms.state', 'ms.verifier', 'ms.silent']) storage.removeItem(key);
     },
 
     // Call once on page load. Completes a sign-in if this load is the
-    // return trip from Microsoft.
+    // return trip from Microsoft. Returns { silentFailed: true } when a silent
+    // attempt came back needing the person; that is never retried on its own.
     async handleRedirect() {
       const params = new URLSearchParams(location.search);
-      if (!params.has('code') && !params.has('error')) return;
+      if (!params.has('code') && !params.has('error')) return {};
       const expected = storage.getItem('ms.state');
       const verifier = storage.getItem('ms.verifier');
+      const wasSilent = storage.getItem('ms.silent') === '1';
       storage.removeItem('ms.state');
       storage.removeItem('ms.verifier');
+      storage.removeItem('ms.silent');
+      const silentFailed = wasSilent && SILENT_FAILURES.includes(params.get('error'));
+      if (silentFailed) {
+        storage.setItem('ms.silentFailed', '1');
+        history.replaceState({}, '', location.pathname);
+        return { silentFailed: true };
+      }
       if (params.has('code') && expected && params.get('state') === expected) {
         await requestTokens({
           grant_type: 'authorization_code',
@@ -93,6 +132,7 @@ export function createMsAuth({
         });
       }
       history.replaceState({}, '', location.pathname);
+      return {};
     },
 
     async getToken() {

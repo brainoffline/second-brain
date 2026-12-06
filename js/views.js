@@ -29,6 +29,7 @@ export const ICONS = {
   folder: icon('<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H10l2 2h7.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>'),
   link: icon('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
   search: icon('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>'),
+  user: icon('<circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/>'),
   plus: icon('<path d="M12 5v14M5 12h14"/>'),
   star: icon('<path d="M12 4l2.5 5 5.5.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.5-.8z"/>'),
 };
@@ -81,10 +82,43 @@ export function header(theme, now, status, { syncing = false } = {}) {
       <div class="hero-weekday">${esc(now.toLocaleDateString([], { weekday: 'long' }))}</div>
       <div class="hero-date">${esc(now.toLocaleDateString([], { day: 'numeric', month: 'long' }))}</div>
     </div>
+    <button class="hero-accounts" data-action="accounts-open" aria-label="Accounts">${ICONS.user}</button>
     <button class="hero-search" data-action="search-open" aria-label="Search">${ICONS.search}</button>
   </header>
   ${syncing ? syncLine() : ''}
   ${status ? `<div class="status">${status}</div>` : ''}`;
+}
+
+// The Accounts sheet. Each service: { available, signedIn, problem } — available is
+// false when the app is not set up to use it, problem when OneDrive needs a fresh sign-in.
+export function accountsSheet({ ms = {}, google = {} }) {
+  const row = (name, status, buttons) => `
+    <li class="account-row">
+      <span class="row-main"><span class="row-title">${name}</span><span class="row-sub">${status}</span></span>
+      <span class="account-actions">${buttons}</span>
+    </li>`;
+  const btn = (action, label, strong = false) => `<button type="button" class="btn${strong ? ' btn-strong' : ''}" data-action="${action}">${label}</button>`;
+  const rows = [];
+  if (ms.available) {
+    const status = !ms.signedIn ? 'Not signed in' : ms.problem ? 'Needs signing in again' : 'Signed in';
+    rows.push(row('OneDrive', status, [
+      !ms.signedIn || ms.problem ? btn('ms-signin', 'Sign in', true) : '',
+      ms.signedIn ? btn('ms-signout', 'Sign out') : '',
+    ].join('')));
+  }
+  if (google.available) {
+    rows.push(row('Google Calendar', google.signedIn ? 'Connected' : 'Not connected',
+      google.signedIn ? btn('google-signout', 'Sign out') : btn('google-connect', 'Connect', true)));
+  }
+  return `
+  <div class="sheet-body accounts">
+    <h2>Accounts</h2>
+    ${rows.length
+      ? `<ul class="list">${rows.join('')}</ul>
+    <p class="muted account-note">Signing out forgets the sign-in on this device only. Your notes stay on this device, and changes not yet saved to OneDrive upload when you sign in again.</p>`
+      : '<p class="empty">Saved on this device only. No accounts are set up.</p>'}
+    <div class="actions"><button type="button" class="btn btn-quiet" data-action="close">Close</button></div>
+  </div>`;
 }
 
 export function captureBar() {

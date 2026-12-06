@@ -26,6 +26,7 @@ const mediaKey = (file) => `media:${file}`;
 export function createStore({ backend, cache, announce = () => {} }) {
   let records = {}; // id -> { item, etag }
   let extractedRecords = {}; // id -> { record, etag }; read-only, written by the Mac job
+  let saving = Promise.resolve(); // the local writes of saves so far
   let outbox = []; // [{ type: 'item', id } | { type: 'media', file }]
   const listeners = new Set();
   let chain = Promise.resolve();
@@ -242,6 +243,12 @@ export function createStore({ backend, cache, announce = () => {} }) {
       return outbox.length;
     },
 
+    // Resolves once every save made so far is in the local cache (items and
+    // outbox), e.g. before the page is about to be navigated away.
+    async settled() {
+      await saving;
+    },
+
     onChange(fn) {
       listeners.add(fn);
       return () => listeners.delete(fn);
@@ -253,7 +260,9 @@ export function createStore({ backend, cache, announce = () => {} }) {
       records[item.id] = { item, etag: records[item.id]?.etag ?? null };
       if (!isQueued(item.id)) outbox.push({ type: 'item', id: item.id });
       notify();
-      await persist();
+      const written = persist();
+      saving = saving.then(() => written).catch(() => {});
+      await written;
       await store.sync().catch(() => {});
     },
 

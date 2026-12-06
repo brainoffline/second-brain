@@ -355,3 +355,12 @@ test('one malformed extracted file is skipped and the rest still arrive', async 
   assert.equal(store.extracted('a').transcript, 'half-written', 'retried next sync');
   assert.equal(store.extracted('c').transcript, 'bad');
 });
+
+test('settled waits until a save is in the local cache, outbox included', async () => {
+  const { backend, cache, store } = await setup();
+  backend.failing = true; // offline, so the outbox entry stays put
+  store.save(item('a', T1)); // not awaited, as the app does
+  await store.settled();
+  assert.ok((await cache.get('items')).a, 'item cached');
+  assert.deepEqual(await cache.get('outbox'), [{ type: 'item', id: 'a' }]);
+});

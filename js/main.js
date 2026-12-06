@@ -223,9 +223,35 @@ function saveTask(next, previous) {
   // Say so plainly when the alert cannot go out yet; never imply it was sent.
   if (next.remindAt && next.state === 'open') {
     if (!reminders) { toast('Saved. Reminder alerts are not connected yet.'); return true; }
-    if (!reminders.hasToken()) { toast('Saved. Tap "Connect Google Calendar" above to send the alert.'); return true; }
+    if (!reminders.hasToken()) {
+      // Connected before and the token ran out: this tap reconnects, without a consent screen.
+      if (reminders.wasConnected()) { connectGoogle(); return false; }
+      toast('Saved. Tap "Connect Google Calendar" above to send the alert.');
+      return true;
+    }
   }
   return false;
+}
+
+async function connectGoogle() {
+  try {
+    await reminders.connect();
+    state.googleNeeded = false;
+    processReminders();
+  } catch {
+    toast('Google Calendar was not connected');
+  }
+  if (overlay.querySelector('.accounts')) openAccounts();
+  render();
+}
+
+// ---------- accounts ----------
+
+function openAccounts() {
+  sheet.open(views.accountsSheet({
+    ms: { available: Boolean(msAuth), signedIn: Boolean(msAuth?.isSignedIn()), problem: state.authProblem },
+    google: { available: Boolean(reminders), signedIn: Boolean(reminders?.wasConnected()) },
+  }));
 }
 
 // ---------- rendering ----------
@@ -1537,14 +1563,25 @@ const actions = {
     sheet.open(taskViews.pickSheet(item));
   },
   'ms-signin'() { msAuth?.signIn(); },
-  async 'google-connect'() {
-    try {
-      await reminders.connect();
-      state.googleNeeded = false;
-      processReminders();
-    } catch {
-      toast('Google Calendar was not connected');
-    }
+  'google-connect'() { connectGoogle(); },
+  'accounts-open'() { openAccounts(); },
+  // Forgets the sign-in on this device only. The local cache and outbox stay,
+  // so signing back in uploads anything still waiting.
+  'ms-signout'() {
+    if (!msAuth || !window.confirm('Sign out of OneDrive on this device? Your notes stay here, and changes not yet saved to OneDrive upload when you sign in again.')) return;
+    msAuth.signOut();
+    state.authProblem = false;
+    openAccounts();
+    render();
+    toast('Signed out of OneDrive');
+  },
+  'google-signout'() {
+    if (!reminders || !window.confirm('Sign out of Google Calendar on this device? Reminders already in your calendar stay there.')) return;
+    reminders.signOut();
+    state.googleNeeded = false;
+    openAccounts();
+    render();
+    toast('Signed out of Google Calendar');
   },
 };
 
@@ -1667,6 +1704,23 @@ function syncEnded() {
   state.firstSyncDone = true;
 }
 
+// OneDrive turned the sign-in down (its refresh tokens last 24 hours). Try
+// once, quietly, to renew it with a redirect that shows nothing; otherwise
+// ask with "Sign in to OneDrive again". Never loops: msAuth allows one silent
+// try per 10 minutes and none after one fails. Never while something is open
+// or being typed, and only once every save is in the local cache (outbox too).
+async function onAuthError() {
+  if (!msAuth?.isSignedIn()) { state.authProblem = false; return; } // signed out: the status line offers sign-in
+  const busy = overlay.firstChild || document.querySelector('.viewer')
+    || document.activeElement?.matches?.('input, textarea, [contenteditable]')
+    || document.visibilityState !== 'visible';
+  if (!busy && msAuth.canTrySilent()) {
+    await store.settled();
+    if (await msAuth.signIn({ silent: true })) return; // leaving for Microsoft
+  }
+  state.authProblem = true;
+}
+
 async function syncNow() {
   syncStarted();
   try {
@@ -1675,7 +1729,7 @@ async function syncNow() {
     processReminders();
     moveLocalMedia().catch(() => {});
   } catch (error) {
-    if (error?.code === 'auth') state.authProblem = true;
+    if (error?.code === 'auth') await onAuthError();
   } finally {
     syncEnded();
   }
@@ -1695,7 +1749,8 @@ async function chooseBackend() {
   ]);
   msAuth = createMsAuth({ clientId: config.msClientId });
   try {
-    await msAuth.handleRedirect();
+    // A silent renewal that came back needing the person: ask in the usual way.
+    if ((await msAuth.handleRedirect())?.silentFailed) state.authProblem = true;
   } catch {
     setTimeout(() => toast('OneDrive sign-in did not finish. Tap "Sign in to OneDrive" to retry.'), 500);
   }
@@ -1719,7 +1774,13 @@ async function setUpReminders() {
     getCalendarId: () => settings().calendarId ?? null,
     setCalendarId: (calendarId) => store.save({ ...settings(), calendarId, updatedAt: new Date().toISOString() }),
   });
-  reminders = { ...api, connect: () => auth.connect(), hasToken: () => auth.hasToken() };
+  reminders = {
+    ...api,
+    connect: () => auth.connect(),
+    hasToken: () => auth.hasToken(),
+    wasConnected: () => auth.wasConnected(),
+    signOut: () => auth.signOut(),
+  };
 }
 
 async function boot() {

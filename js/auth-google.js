@@ -1,5 +1,7 @@
 // Google sign-in for the calendar only, using Google Identity Services.
-// Tokens last about an hour and are kept for this browser tab only.
+// Tokens last about an hour and are kept on this device (localStorage), so
+// reopening the app within the hour needs nothing. When one has run out, the
+// next tap that needs Google reconnects without a consent screen (prompt: '').
 // connect() must be called from a tap, because it may open a pop-up.
 
 const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
@@ -22,18 +24,27 @@ function loadScript() {
 export function createGoogleAuth({ clientId }) {
   const ready = loadScript().catch(() => {});
 
+  const stored = () => {
+    try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; }
+  };
   const read = () => {
-    try {
-      const token = JSON.parse(sessionStorage.getItem(KEY));
-      return token && Date.now() < token.expiresAt - MARGIN_MS ? token : null;
-    } catch {
-      return null;
-    }
+    const token = stored();
+    return token && Date.now() < token.expiresAt - MARGIN_MS ? token : null;
   };
 
   return {
     hasToken() {
       return read() !== null;
+    },
+
+    // True once connected on this device, even if the token has since run out.
+    wasConnected() {
+      return stored() !== null;
+    },
+
+    // Forgets this device's Google token. Reminders already sent stay in the calendar.
+    signOut() {
+      localStorage.removeItem(KEY);
     },
 
     async getToken() {
@@ -51,7 +62,7 @@ export function createGoogleAuth({ clientId }) {
           scope: SCOPE,
           callback: (response) => {
             if (response.error) { reject(new Error(response.error)); return; }
-            sessionStorage.setItem(KEY, JSON.stringify({
+            localStorage.setItem(KEY, JSON.stringify({
               access: response.access_token,
               expiresAt: Date.now() + Number(response.expires_in) * 1000,
             }));

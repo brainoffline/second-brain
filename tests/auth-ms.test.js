@@ -2,8 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMsAuth } from '../js/auth-ms.js';
 
-function env({ search = '', tokenReplies = [] } = {}) {
-  const data = new Map();
+function env({ search = '', tokenReplies = [], data = new Map() } = {}) {
   const storage = {
     getItem: (k) => (data.has(k) ? data.get(k) : null),
     setItem: (k, v) => data.set(k, String(v)),
@@ -22,7 +21,7 @@ function env({ search = '', tokenReplies = [] } = {}) {
   const auth = createMsAuth({
     clientId: 'CLIENT', fetch, storage, location, history, now: () => clock,
   });
-  return { auth, storage, location, history, calls, tick: (ms) => { clock += ms; } };
+  return { auth, storage, data, location, history, calls, tick: (ms) => { clock += ms; } };
 }
 
 const TOKENS = { access_token: 'AT1', refresh_token: 'RT1', expires_in: 3600 };
@@ -100,4 +99,84 @@ test('a rejected refresh gives an auth error and keeps the person marked as sign
 test('getToken without ever signing in gives an auth error', async () => {
   const { auth } = env();
   await assert.rejects(auth.getToken(), (error) => error.code === 'auth');
+});
+
+const MIN = 60_000;
+
+test('signOut forgets tokens only', async () => {
+  const e = await signedIn([]);
+  e.storage.setItem('ms.state', 'leftover');
+  e.storage.setItem('ms.verifier', 'leftover');
+  e.storage.setItem('outbox-ish', 'keep me');
+  e.auth.signOut();
+  assert.equal(e.auth.isSignedIn(), false);
+  for (const key of ['ms.tokens', 'ms.state', 'ms.verifier']) assert.equal(e.storage.getItem(key), null, key);
+  assert.equal(e.storage.getItem('outbox-ish'), 'keep me');
+  await assert.rejects(e.auth.getToken(), (error) => error.code === 'auth');
+});
+
+test('silent sign-in adds prompt=none and remembers when it tried', async () => {
+  const e = await signedIn([]);
+  assert.equal(e.auth.canTrySilent(), true);
+  assert.equal(await e.auth.signIn({ silent: true }), true);
+  const url = new URL(e.location.assigned);
+  assert.equal(url.searchParams.get('prompt'), 'none');
+  assert.ok(e.storage.getItem('ms.silentAt'));
+  const normal = env();
+  await normal.auth.signIn();
+  assert.equal(new URL(normal.location.assigned).searchParams.get('prompt'), null);
+});
+
+async function silentReturn(error) {
+  const e = await signedIn([]);
+  await e.auth.signIn({ silent: true });
+  const state = e.storage.getItem('ms.state');
+  const back = env({ search: `?error=${error}&state=${state}`, data: e.data });
+  return back;
+}
+
+test('a silent failure is reported, not retried', async () => {
+  for (const error of ['login_required', 'interaction_required', 'consent_required']) {
+    const back = await silentReturn(error);
+    assert.deepEqual(await back.auth.handleRedirect(), { silentFailed: true }, error);
+    assert.equal(back.location.assigned, null, 'no new redirect');
+    assert.equal(back.history.replaced, '/brain/', 'address bar cleaned');
+    assert.equal(back.auth.canTrySilent(), false);
+    assert.equal(await back.auth.signIn({ silent: true }), false, 'a silent sign-in is refused');
+    assert.equal(back.location.assigned, null);
+    back.tick(60 * MIN);
+    assert.equal(back.auth.canTrySilent(), false, 'not again until signed in by hand');
+  }
+});
+
+test('an error after a normal (not silent) sign-in is not a silent failure', async () => {
+  const first = env();
+  await first.auth.signIn();
+  const back = env({ search: `?error=access_denied&state=${first.storage.getItem('ms.state')}`, data: first.data });
+  assert.deepEqual(await back.auth.handleRedirect(), {});
+  assert.equal(back.auth.canTrySilent(), true);
+});
+
+test('no second silent attempt within 10 minutes', async () => {
+  const e = await signedIn([]);
+  await e.auth.signIn({ silent: true });
+  e.location.assigned = null;
+  e.tick(9 * MIN);
+  assert.equal(e.auth.canTrySilent(), false);
+  assert.equal(await e.auth.signIn({ silent: true }), false);
+  assert.equal(e.location.assigned, null);
+  e.tick(1 * MIN);
+  assert.equal(e.auth.canTrySilent(), true);
+});
+
+test('signing in by hand clears an earlier silent failure', async () => {
+  const back = await silentReturn('login_required');
+  await back.auth.handleRedirect();
+  await back.auth.signIn();
+  const state = back.storage.getItem('ms.state');
+  const done = env({ search: `?code=CODE&state=${state}`, data: back.data, tokenReplies: [{ status: 200, body: TOKENS }] });
+  done.tick(11 * MIN);
+  await done.auth.handleRedirect();
+  assert.equal(done.auth.isSignedIn(), true);
+  assert.equal(done.auth.canTrySilent(), true);
 });
