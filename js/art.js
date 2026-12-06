@@ -103,13 +103,29 @@ const DRAW = {
 // part-way through its cycle, so they never move in step.
 export const MOTIONS = Object.freeze(['bounce', 'wiggle', 'spin', 'breathe', 'hop']);
 
-function motion(rng, i, first) {
+// The largest --amp a motion can use for a shape at (x, y) reaching `e` from its
+// centre, so its peak stays inside the picture (keep in step with the keyframes
+// in styles.css). Spin and wiggle only turn, so they never reach further.
+export function motionRoom(kind, x, y, e) {
+  const room = (v) => Math.max(0, v);
+  // The landing squash widens a bounce (×1.1) and flattens a hop (×1.08) whatever the size.
+  if (kind === 'bounce') return x + 1.1 * e > W ? 0 : room((y - 1.05 * e) / 1.6);
+  if (kind === 'hop') return y + 1.08 * e > H ? 0 : room(Math.min((y - e) / 1.2, (W - x - e) / 1.6));
+  if (kind === 'breathe') return room(((Math.min(y, H - y, W - x) / e) - 1) / (0.03 * 1.35));
+  return Infinity;
+}
+
+function motion(rng, i, first, x, y, r) {
   // Rotate through the list from a seeded start so a day always mixes a few.
-  const kind = MOTIONS[(first + i + (rng() < 0.3 ? 2 : 0)) % MOTIONS.length];
+  let kind = MOTIONS[(first + i + (rng() < 0.3 ? 2 : 0)) % MOTIONS.length];
   const d = r1(3 + rng() * 3);
   const delay = r1(-rng() * d * 0.95);
-  const amp = r1(3 + rng() * 7);
-  return { kind, style: `--d:${d}s;--delay:${delay}s;--amp:${amp}` };
+  const want = 3 + rng() * 7;
+  // Near an edge: a smaller move; with no room for a lively one, a wiggle instead.
+  const fit = Math.floor(motionRoom(kind, x, y, 1.12 * r) * 10) / 10;
+  if (fit < 3) kind = 'wiggle';
+  const amp = kind === 'wiggle' ? r1(want) : Math.min(r1(want), fit);
+  return { kind, amp, style: `--d:${d}s;--delay:${delay}s;--amp:${amp}` };
 }
 
 function floatingShapes(rng, colours) {
@@ -120,6 +136,7 @@ function floatingShapes(rng, colours) {
   const span = (W - 6 - left) / cols;
   const kinds = [];
   const motions = [];
+  const layout = [];
   const first = Math.floor(rng() * MOTIONS.length);
   const shapes = Array.from({ length: count }, (_, i) => {
     const kind = pick(rng, KINDS);
@@ -127,23 +144,26 @@ function floatingShapes(rng, colours) {
     const r = 8 + rng() * 9;
     const col = Math.floor(i / 2);
     const row = i % 2;
-    const x = r1(left + span * (col + 0.5 + (row ? 0.25 : -0.15)) + (rng() - 0.5) * span * 0.3);
-    const y = r1((row ? 64 : 26) + (rng() - 0.5) * 16);
+    // Kept so the whole turning circle (1.12 r) is inside the picture: a spin or wiggle never clips.
+    const e = 1.12 * r;
+    const x = r1(Math.min(W - e - 1, left + span * (col + 0.5 + (row ? 0.25 : -0.15)) + (rng() - 0.5) * span * 0.3));
+    const y = r1(Math.min(H - e - 1, Math.max(e + 1, (row ? 64 : 26) + (rng() - 0.5) * 16)));
     const turn = Math.round(rng() * 360);
     const colour = colours[(i + Math.floor(rng() * 2)) % colours.length];
     const centre = colours[(colours.indexOf(colour) + 2) % colours.length];
     const body = DRAW[kind](rng, r, colour, centre);
-    const m = motion(rng, i, first);
+    const m = motion(rng, i, first, x, y, r);
     motions.push(m.kind);
+    layout.push({ motion: m.kind, x, y, r, amp: m.amp });
     return `<g class="hero-shape" data-kind="${kind}" data-motion="${m.kind}" style="${m.style}"><g transform="translate(${x} ${y}) rotate(${turn})">${body}</g></g>`;
   });
-  return { kinds, motions, shapes: shapes.join('') };
+  return { kinds, motions, layout, shapes: shapes.join('') };
 }
 
 export function dailyTheme(dayString) {
   const rng = mulberry32(hash(dayString));
   const palette = PALETTES[(dayNumber(dayString) * 3) % PALETTES.length];
-  const { kinds, motions, shapes } = floatingShapes(rng, palette.accents);
+  const { kinds, motions, layout, shapes } = floatingShapes(rng, palette.accents);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">${shapes}</svg>`;
-  return { palette: { ...palette, accents: [...palette.accents] }, kinds, motions, svg };
+  return { palette: { ...palette, accents: [...palette.accents] }, kinds, motions, layout, svg };
 }

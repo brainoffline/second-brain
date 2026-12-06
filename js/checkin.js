@@ -64,7 +64,8 @@ export function moodId(now, rand = Math.random) {
 }
 
 // A blank mood entry for now. opts.day ('YYYY-MM-DD') adds one for an earlier
-// day instead; it is placed at midday that day. Saved only once answered.
+// day instead: it is marked `timeless` (no real time of day; `at` is midday only
+// so it sorts sensibly) and shown as "Added later". Saved only once answered.
 export function newMood(now, { day = null, rand = Math.random } = {}) {
   const iso = now.toISOString();
   const today = dayKey(now);
@@ -72,7 +73,7 @@ export function newMood(now, { day = null, rand = Math.random } = {}) {
   const [y, m, d] = onDay.split('-').map(Number);
   const at = onDay === today ? iso : new Date(y, m - 1, d, 12).toISOString();
   return {
-    id: moodId(now, rand), kind: 'mood', at, day: onDay,
+    id: moodId(now, rand), kind: 'mood', at, day: onDay, ...(onDay === today ? {} : { timeless: true }),
     moods: Object.fromEntries(FEELINGS.map((f) => [f.id, null])),
     comedown: null, comedownAt: null, notes: '', diet: [], dietNote: '',
     createdAt: iso, updatedAt: iso,
@@ -109,9 +110,10 @@ export function isEmpty(c) {
 export const isEntry = (i) => (i?.kind === 'mood' || i?.kind === 'checkin') && typeof i.day === 'string';
 
 const pad = (n) => String(n).padStart(2, '0');
-// 'HH:MM' local for an entry, or null for an old check-in (it has no time).
+// 'HH:MM' local for an entry, or null when it has no real time: an old
+// check-in, or a mood added later for an earlier day.
 export function entryTime(e) {
-  if (e?.kind !== 'mood' || typeof e.at !== 'string') return null;
+  if (e?.kind !== 'mood' || e.timeless === true || typeof e.at !== 'string') return null;
   const t = new Date(e.at);
   return Number.isNaN(t.getTime()) ? null : `${pad(t.getHours())}:${pad(t.getMinutes())}`;
 }

@@ -17,7 +17,7 @@ test('the Today card is one Mood? button, with today\'s count once there is one'
   assert.match(moodCard({ todayCount: 0, hasAny: true }), /data-action="checkin-patterns"/);
   const two = moodCard({ todayCount: 2, hasAny: true });
   assert.match(two, /🧠 Mood\? · 2 today/);
-  assert.match(two, /data-action="checkin-patterns">See patterns/);
+  assert.match(two, /class="link mood-patterns" data-action="checkin-patterns">See patterns/);
   assert.match(moodCard({ todayCount: 1, hasAny: true }), /· 1 today/);
 });
 
@@ -38,6 +38,15 @@ test('a day\'s entries: time and summary, each opens to edit, strongest first', 
   assert.doesNotMatch(html, /<img src=x/);
   assert.match(html, /data-action="mood-add-day" data-day="2026-12-06"/);
   assert.match(dayEntriesSheet('2026-12-01', [], { today: TODAY, dietOptions: DEFAULT_DIET }), /Nothing logged/);
+  assert.doesNotMatch(html, /no check-in/);
+  const later = setMood(newMood(now, { day: '2026-12-01' }), 'joy', 2, now);
+  const list = dayEntriesSheet('2026-12-01', [later], { today: TODAY, dietOptions: DEFAULT_DIET });
+  assert.match(list, /class="mood-time">Added later</);
+  assert.doesNotMatch(list, /12:00/);
+  const sheetHtml = checkinSheet(later, { today: TODAY, dietOptions: DEFAULT_DIET, isNew: false });
+  assert.match(sheetHtml, /Your brain on Tue 1 Dec, added later/);
+  assert.doesNotMatch(sheetHtml, /12:00/);
+  assert.match(checkinSheet(newMood(now, { day: '2026-12-01' }), { today: TODAY, dietOptions: DEFAULT_DIET, isNew: true }), /How was your brain on Tue 1 Dec\?/);
 });
 
 test('the check-in sheet escapes text and shows blank apart from 0', () => {
@@ -153,15 +162,15 @@ test('Patterns gives the comedown values as text, a day at a time', () => {
   const c = setComedown(newCheckin('2026-12-05', now), 2, '14:00', now);
   const html = patternsScreen([c], TODAY, { weeks: 4, dietOptions: DEFAULT_DIET });
   assert.match(html, /aria-label="Comedown, Sat 5 Dec: some \(2\), from 14:00"[^>]*><span>2<\/span>/);
-  assert.match(html, /aria-label="Comedown, Sun 6 Dec: no check-in"/);
+  assert.match(html, /aria-label="Comedown, Sun 6 Dec: no mood logged"/);
 });
 
 test('blank cells on days with no check-in say so', () => {
   const c = setMood(newCheckin('2026-12-05', now), 'joy', 1, now);
   const html = patternsScreen([c], TODAY, { weeks: 4, dietOptions: DEFAULT_DIET });
-  assert.match(html, /aria-label="Joy, Sun 6 Dec: no check-in"/);
+  assert.match(html, /aria-label="Joy, Sun 6 Dec: no mood logged"/);
   assert.match(html, /aria-label="Energy, Sat 5 Dec: not answered"/);
-  assert.match(html, /aria-label="Sun 6 Dec: no check-in"/);
+  assert.match(html, /aria-label="Sun 6 Dec: no mood logged"/);
 });
 
 test('only 0–4 whole numbers become values; anything else is blank', () => {

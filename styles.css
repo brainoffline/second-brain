@@ -1876,8 +1876,9 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 
 /* The Today card: one happy button, any time. */
 .mood-card { padding-top: 12px; padding-bottom: 12px; }
-.mood-card .actions { margin: 0; align-items: center; }
-.mood-btn { font-size: 17px; }
+.mood-card .actions { margin: 0; align-items: center; flex-wrap: nowrap; gap: 12px; }
+.mood-btn { flex: 1; min-width: 0; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mood-patterns { flex: none; min-height: 44px; padding: 0 2px; font-size: 15px; white-space: nowrap; }
 
 /* A day's moods: time, then the summary. */
 .mood-day .ck-title { font-size: 20px; color: var(--text); margin: 0 0 4px; }

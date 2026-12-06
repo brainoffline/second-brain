@@ -150,8 +150,10 @@ test('newMood starts blank, stamped with when and the local day', () => {
   assert.equal(newMood(late).day, '2026-12-06', 'the local day, not the UTC one');
   const back = newMood(now, { day: '2026-12-01' });
   assert.equal(back.day, '2026-12-01');
-  assert.equal(entryTime(back), '12:00', 'a mood added for an earlier day sits at midday');
+  assert.equal(back.timeless, true, 'added later: no real time of day');
+  assert.equal(entryTime(back), null, 'never shows a made-up time');
   assert.equal(back.createdAt, now.toISOString());
+  assert.equal('timeless' in newMood(now), false, 'a mood made now has its time');
 });
 
 test('ids unique for same-second captures', () => {
@@ -254,6 +256,15 @@ test('search finds a mood entry by notes', () => {
   assert.deepEqual(search(index, items, 'headache', { kind: 'checkin' }).checkin.map((i) => i.id), [m.id]);
   assert.deepEqual(search(index, items, 'headache', { from: '2026-12-06', to: '2026-12-06' }).checkin.length, 1);
   assert.deepEqual(search(index, items, 'headache', { to: '2026-12-05' }).checkin.length, 0);
+});
+
+test('search leaves out moods and check-ins with nothing answered', () => {
+  const blankMood = setNotes(setNotes(newMood(now), 'zzblank', now), '', now);
+  const blankOld = newCheckin('2026-12-05', now);
+  const kept = setNotes(newMood(now), 'zzblank kept', now);
+  const items = [blankMood, blankOld, kept];
+  const index = buildIndex(items, searchCtx);
+  assert.deepEqual(search(index, items, '', { from: '2026-12-01' }).checkin.map((i) => i.id), [kept.id]);
 });
 
 test('search finds a check-in by its notes', () => {

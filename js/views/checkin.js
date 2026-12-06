@@ -50,8 +50,8 @@ export function moodCard({ todayCount = 0, hasAny = false } = {}) {
   <section class="card checkin-card mood-card">
     <div class="actions">
       <button type="button" class="btn btn-strong mood-btn" data-action="checkin-open" aria-label="${esc(`Log a mood${todayCount ? `, ${todayCount} logged today` : ''}`)}">${label}</button>
-      ${todayCount ? '<button type="button" class="btn" data-action="checkin-patterns">See patterns</button>'
-    : hasAny ? '<button type="button" class="link" data-action="checkin-patterns">Patterns</button>' : ''}
+      ${todayCount ? '<button type="button" class="link mood-patterns" data-action="checkin-patterns">See patterns</button>'
+    : hasAny ? '<button type="button" class="link mood-patterns" data-action="checkin-patterns">Patterns</button>' : ''}
     </div>
   </section>`;
 }
@@ -63,8 +63,8 @@ export function dayEntriesSheet(day, entries, { today, dietOptions = [] }) {
   const rows = live.map((e) => {
     const t = entryTime(e);
     return `
-      <li><button type="button" class="row mood-entry" data-action="mood-edit" data-id="${esc(e.id)}" aria-label="${esc(`Edit the mood from ${t ?? 'that day'}`)}">
-        <span class="mood-time">${t ? esc(t) : 'Day'}</span>
+      <li><button type="button" class="row mood-entry" data-action="mood-edit" data-id="${esc(e.id)}" aria-label="${esc(t ? `Edit the mood from ${t}` : e.timeless ? 'Edit the mood added later' : 'Edit the check-in for this day')}">
+        <span class="mood-time">${t ? esc(t) : e.timeless ? 'Added later' : 'Day'}</span>
         <span class="row-main">${summary(e, dietOptions)}</span>
       </button></li>`;
   }).join('');
@@ -99,9 +99,10 @@ function moodRow(f, value) {
 
 function sheetTitle(c, today, isNew) {
   if (c.kind !== 'mood') return c.day === today ? 'How’s your brain today?' : `How was your brain on ${esc(dayLabel(c.day))}?`;
-  if (isNew && c.day === today) return 'How’s your brain right now?';
+  if (isNew) return c.day === today ? 'How’s your brain right now?' : `How was your brain on ${esc(dayLabel(c.day))}?`;
   const t = entryTime(c);
-  return `Your brain at ${esc(t ?? '')}${c.day === today ? ' today' : `, ${esc(dayLabel(c.day))}`}`;
+  if (!t) return `Your brain on ${esc(dayLabel(c.day))}, added later`;
+  return `Your brain at ${esc(t)}${c.day === today ? ' today' : `, ${esc(dayLabel(c.day))}`}`;
 }
 
 // opts: { today, dietOptions, isNew } — today is 'YYYY-MM-DD'; isNew (default: nothing
@@ -223,7 +224,7 @@ export function patternsScreen(items, today, { weeks = 8, dietOptions = [] } = {
     const t = tone(row.feeling.tone);
     const first = i === 0 || FEELINGS[i - 1].tone !== row.feeling.tone;
     return `${first ? gap : ''}<tr class="pat-${t}"><th scope="row">${esc(row.feeling.label)}</th>${row.cells.map((v, k) => cell(
-      g.days[k], `${row.feeling.label}, ${dayLabel(g.days[k])}: ${g.checked[k] ? levelText(v) : 'no check-in'}${v != null && g.counts[k] > 1 ? `, the day’s average (${g.counts[k]} moods)` : ''}`,
+      g.days[k], `${row.feeling.label}, ${dayLabel(g.days[k])}: ${g.checked[k] ? levelText(v) : 'no mood logged'}${v != null && g.counts[k] > 1 ? `, the day’s average (${g.counts[k]} moods)` : ''}`,
       v == null ? '' : `<span>${v}</span>`, `${v == null ? 'blank' : `lv ${t} l${v}`}`,
     )).join('')}</tr>`;
   };
@@ -232,20 +233,20 @@ export function patternsScreen(items, today, { weeks = 8, dietOptions = [] } = {
   const dietRows = options.map((o, i) => `${i === 0 ? gap : ''}<tr class="pat-diet"><th scope="row"><span aria-hidden="true">${esc(o.emoji)}</span> ${esc(o.name)}</th>${g.diet.map((list, k) => {
     const had = list.includes(o.id);
     const note = had && g.dietNote[k] ? ` (${g.dietNote[k]})` : '';
-    return cell(g.days[k], `${o.name}, ${dayLabel(g.days[k])}: ${had ? 'yes' : g.checked[k] ? 'no' : 'no check-in'}${note}`, had ? esc(o.emoji) : '', `dt${had ? ' on' : ''}`);
+    return cell(g.days[k], `${o.name}, ${dayLabel(g.days[k])}: ${had ? 'yes' : g.checked[k] ? 'no' : 'no mood logged'}${note}`, had ? esc(o.emoji) : '', `dt${had ? ' on' : ''}`);
   }).join('')}</tr>`).join('');
   // 📝 for notes, 🍽️ for a day with only a diet note.
   const notesRow = `<tr class="pat-notes"><th scope="row">Notes</th>${g.notes.map((has, k) => {
     const dn = g.dietNote[k];
     const said = [has && 'Has notes', dn && `Has a diet note: ${dn}`].filter(Boolean).join('; ');
-    const label = said || (g.checked[k] ? 'no notes' : 'no check-in');
+    const label = said || (g.checked[k] ? 'no notes' : 'no mood logged');
     const mark = has ? '📝' : dn ? '🍽️' : '';
     return cell(g.days[k], `${dayLabel(g.days[k])}: ${label}`, mark ? `<span aria-hidden="true">${mark}</span>` : '', 'nt');
   }).join('')}</tr>`;
   // The line's values as digits (⏱ for a start time with no level), each with its text.
   const comedownRow = `<tr class="pat-cdv"><th scope="row"><span class="sr-only">Comedown by day</span></th>${g.comedown.map((v, k) => {
     const at = g.comedownAt[k];
-    const label = g.checked[k] ? `${cdText(v)}${at ? `, from ${at}` : ''}` : 'no check-in';
+    const label = g.checked[k] ? `${cdText(v)}${at ? `, from ${at}` : ''}` : 'no mood logged';
     const inner = v !== null ? `<span>${v}</span>` : at ? '<span aria-hidden="true">⏱</span>' : '';
     return cell(g.days[k], `Comedown, ${dayLabel(g.days[k])}: ${label}`, inner, 'cdv');
   }).join('')}</tr>`;

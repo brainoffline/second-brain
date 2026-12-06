@@ -93,3 +93,28 @@ test('motion sizes stay happy, not frantic', () => {
     }
   }
 });
+
+// How far each motion reaches at its peak (viewBox units; a shape reaches 1.12 r from its centre).
+function peak({ motion, x, y, r, amp }) {
+  const e = 1.12 * r;
+  if (motion === 'bounce') return { top: y - 1.05 * e - 1.6 * amp, right: x + 1.1 * e, bottom: y + e, left: x - 1.1 * e };
+  if (motion === 'hop') return { top: y - e - 1.2 * amp, right: x + e + 1.6 * amp, bottom: y + 1.08 * e, left: x - e };
+  if (motion === 'breathe') { const k = e * (1 + 0.03 * amp * 1.35); return { top: y - k, right: x + k, bottom: y + k, left: x - k }; }
+  return { top: y - e, right: x + e, bottom: y + e, left: x - e }; // spin and wiggle only turn
+}
+
+test('no shape moves past the edge of the picture at the peak of its motion', () => {
+  const at = Array.from({ length: 120 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10));
+  for (const d of at) {
+    const { layout } = dailyTheme(d);
+    for (const s of layout) {
+      const rest = peak({ ...s, motion: 'spin', amp: 0 });
+      assert.ok(rest.top >= 0 && rest.right <= 320 && rest.bottom <= 96, `${d}: a shape's turning circle is inside the picture`);
+      const p = peak(s);
+      // A move may only reach past an edge the shape already reaches at rest.
+      assert.ok(p.top >= Math.min(0, rest.top) - 0.01, `${d} ${s.motion} top ${p.top}`);
+      assert.ok(p.right <= Math.max(320, rest.right) + 0.01, `${d} ${s.motion} right ${p.right}`);
+      assert.ok(p.bottom <= Math.max(96, rest.bottom) + 0.01, `${d} ${s.motion} bottom ${p.bottom}`);
+    }
+  }
+});

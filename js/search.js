@@ -4,6 +4,7 @@ import { contextById } from './contexts.js';
 import { quadrantOf } from './grid.js';
 import { isWaiting } from './waiting.js';
 import { localDay } from './model.js';
+import { isEmpty } from './checkin.js';
 
 export const GROUPS = ['idea', 'link', 'task', 'project', 'inspiration', 'checkin'];
 
@@ -48,7 +49,8 @@ function groupOf(item) {
     case 'task': return item.state === 'dropped' ? null : 'task';
     case 'project': return 'project';
     case 'inspiration': return 'inspiration';
-    case 'checkin': case 'mood': return 'checkin'; // moods and old check-ins are one group
+    // Moods and old check-ins are one group; one with nothing answered is hidden.
+    case 'checkin': case 'mood': return isEmpty(item) ? null : 'checkin';
     default: return null;
   }
 }
