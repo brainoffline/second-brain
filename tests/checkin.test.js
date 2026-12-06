@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   FEELINGS, DEFAULT_DIET, dayKey, checkinId, newCheckin, setMood, setComedown, setNotes, toggleDiet, setDietNote,
-  isEmpty, checkinFor, daysBack, patternGrid,
+  isEmpty, daysBack, patternGrid, newMood, moodId, isEntry, entriesFor, entryTime,
 } from '../js/checkin.js';
 import { buildIndex, search } from '../js/search.js';
 import { migrateItems } from '../js/migrate.js';
@@ -132,21 +132,85 @@ test("setters don't mutate and bump updatedAt", () => {
   assert.equal(setComedown(cd, null, null, later).comedownAt, null);
 });
 
-test('checkinFor finds by day', () => {
-  const a = newCheckin('2026-12-05', now);
-  const b = setNotes(newCheckin('2026-12-06', now), 'b', now);
-  const items = [{ id: 'x', kind: 'idea', status: 'inbox', text: 'checkin-2026-12-06' }, a, b];
-  assert.equal(checkinFor(items, '2026-12-06'), b);
-  assert.equal(checkinFor(items, '2026-12-05'), a);
-  assert.equal(checkinFor(items, '2026-12-04'), null);
+// ---------- mood entries ----------
+
+const seq = (...values) => { let i = 0; return () => values[i++ % values.length]; };
+
+test('newMood starts blank, stamped with when and the local day', () => {
+  const m = newMood(now, { rand: seq(0.5) });
+  assert.match(m.id, /^mood-20261206T143000000Z-[a-z0-9]{4}$/);
+  assert.equal(m.kind, 'mood');
+  assert.equal(m.at, now.toISOString());
+  assert.equal(m.day, '2026-12-06');
+  assert.deepEqual(Object.keys(m.moods), FEELINGS.map((f) => f.id));
+  assert.ok(isEmpty(m));
+  assert.equal(m.createdAt, now.toISOString());
+  assert.equal(m.updatedAt, now.toISOString());
+  const late = new Date(2026, 11, 6, 23, 50);
+  assert.equal(newMood(late).day, '2026-12-06', 'the local day, not the UTC one');
+  const back = newMood(now, { day: '2026-12-01' });
+  assert.equal(back.day, '2026-12-01');
+  assert.equal(entryTime(back), '12:00', 'a mood added for an earlier day sits at midday');
+  assert.equal(back.createdAt, now.toISOString());
 });
 
-test('checkinFor: the same day from two devices is one id, newest wins', () => {
-  const mine = setMood(newCheckin('2026-12-06', now), 'joy', 2, now);
-  const theirs = setMood(newCheckin('2026-12-06', now), 'joy', 4, later);
-  assert.equal(mine.id, theirs.id);
-  assert.equal(checkinFor([mine, theirs], '2026-12-06'), theirs);
-  assert.equal(checkinFor([theirs, mine], '2026-12-06'), theirs);
+test('ids unique for same-second captures', () => {
+  const ids = new Set(Array.from({ length: 200 }, () => newMood(now).id));
+  assert.equal(ids.size, 200, 'two devices (or two taps) in the same second never share an id');
+  assert.notEqual(moodId(now, seq(0.1)), moodId(now, seq(0.2)));
+  assert.doesNotMatch(newMood(now).id, /[:./]/, 'safe as a file name');
+});
+
+test('mood entries per day average, blank stays blank', () => {
+  const day = '2026-12-06';
+  const e1 = setComedown(setMood(setMood(newMood(new Date(2026, 11, 6, 8)), 'joy', 1, now), 'sad', 0, now), 1, '15:00', now);
+  const e2 = setComedown(setMood(newMood(new Date(2026, 11, 6, 13)), 'joy', 2, now), 2, '14:00', now);
+  const e3 = toggleDiet(setNotes(setMood(newMood(new Date(2026, 11, 6, 20)), 'joy', 4, now), 'evening walk', now), 'water', now);
+  const e4 = toggleDiet(setDietNote(newMood(new Date(2026, 11, 6, 21)), 'pizza', now), 'takeaway', now);
+  const blankOne = newMood(new Date(2026, 11, 6, 22)); // never answered: not counted
+  const items = [e3, e1, blankOne, e2, e4];
+  const g = patternGrid(items, day, 4);
+  const cell = (id) => g.rows.find((r) => r.feeling.id === id).cells.at(-1);
+  assert.equal(cell('joy'), 2, 'mean of 1, 2, 4 is 2.33, rounded to 2');
+  assert.equal(cell('sad'), 0, 'one answer of 0 stays 0');
+  assert.equal(cell('anxious'), null, 'nobody answered: blank, not 0');
+  assert.equal(g.comedown.at(-1), 1.5, 'comedown is the mean of the answers');
+  assert.equal(g.comedownAt.at(-1), '14:00', 'the earliest start time');
+  assert.equal(g.notes.at(-1), true);
+  assert.deepEqual(g.diet.at(-1), ['water', 'takeaway'], 'diet is the union');
+  assert.equal(g.dietNote.at(-1), 'pizza');
+  assert.equal(g.counts.at(-1), 4, 'blank entries do not count');
+  assert.equal(g.count, 1, 'one day logged');
+  assert.equal(g.entries, 4);
+  assert.deepEqual(entriesFor(items, day).map((e) => e.id), [e1, e2, e3, e4, blankOne].map((e) => e.id), 'oldest first');
+  const half = patternGrid([setMood(newMood(now), 'joy', 1, now), setMood(newMood(later), 'joy', 2, now)], day, 4);
+  assert.equal(half.rows[0].cells.at(-1), 2, '1.5 rounds up');
+});
+
+test('old checkin counts as one entry', () => {
+  const old = setComedown(setNotes(setMood(newCheckin('2026-12-06', now), 'joy', 4, now), 'old style', now), 3, null, now);
+  const before = frozen(old);
+  const m = setMood(newMood(later), 'joy', 2, later);
+  assert.ok(isEntry(old) && isEntry(m));
+  assert.ok(!isEntry({ id: 'x', kind: 'idea', day: '2026-12-06' }));
+  const g = patternGrid([old, m], '2026-12-06', 4);
+  assert.equal(g.rows[0].cells.at(-1), 3, 'mean of 4 and 2');
+  assert.equal(g.counts.at(-1), 2);
+  assert.equal(g.comedown.at(-1), 3);
+  assert.deepEqual(entriesFor([m, old], '2026-12-06').map((e) => e.id), ['checkin-2026-12-06', m.id], 'the old check-in has no time, so it comes first');
+  assert.equal(entryTime(old), null);
+  assert.equal(entryTime(m), '21:00');
+  assert.deepEqual(old, before, 'the old item is read, never rewritten');
+  assert.equal(setNotes(old, 'edited', later).kind, 'checkin', 'editing keeps it a checkin');
+});
+
+test('patternGrid count badges', () => {
+  const two = [setMood(newMood(new Date(2026, 11, 5, 9)), 'joy', 1, now), setMood(newMood(new Date(2026, 11, 5, 18)), 'sad', 2, now)];
+  const one = setMood(newMood(now), 'joy', 3, now);
+  const g = patternGrid([...two, one], '2026-12-06', 4);
+  assert.deepEqual(g.counts.slice(-3), [0, 2, 1]);
+  assert.equal(g.count, 2);
+  assert.equal(g.entries, 3);
 });
 
 test('patternGrid for 0, 1 and 84 check-ins', () => {
@@ -182,6 +246,16 @@ test('patternGrid for 0, 1 and 84 check-ins', () => {
 
 const searchCtx = { extracted: new Map(), contexts: DEFAULT_CONTEXTS, projectsById: new Map(), itemsById: new Map() };
 
+test('search finds a mood entry by notes', () => {
+  const m = setNotes(newMood(now), 'Headache after the meeting', now);
+  const items = [m, { id: 'i1', kind: 'idea', status: 'kept', text: 'meeting notes', createdAt: now.toISOString() }];
+  const index = buildIndex(items, searchCtx);
+  assert.deepEqual(search(index, items, 'headache').checkin.map((i) => i.id), [m.id]);
+  assert.deepEqual(search(index, items, 'headache', { kind: 'checkin' }).checkin.map((i) => i.id), [m.id]);
+  assert.deepEqual(search(index, items, 'headache', { from: '2026-12-06', to: '2026-12-06' }).checkin.length, 1);
+  assert.deepEqual(search(index, items, 'headache', { to: '2026-12-05' }).checkin.length, 0);
+});
+
 test('search finds a check-in by its notes', () => {
   const c = setDietNote(setNotes(newCheckin('2026-12-06', now), 'Side-effect: dry mouth', now), 'late curry', now);
   const items = [c, { id: 'i1', kind: 'idea', status: 'kept', text: 'mouth guard', createdAt: now.toISOString() }];
@@ -195,17 +269,19 @@ test('search finds a check-in by its notes', () => {
   assert.deepEqual(search(index, items, 'curry', { from: '2026-12-07' }).checkin.length, 0);
 });
 
-test('migrateItems leaves checkins alone', () => {
+test('migrateItems leaves checkins and moods alone', () => {
   const c = setNotes(newCheckin('2026-12-06', now), 'fine', now);
-  assert.deepEqual(migrateItems([c], later), []);
+  const m = setNotes(newMood(now), 'fine', now);
+  assert.deepEqual(migrateItems([c, m], later), []);
 });
 
-test('Today, Tasks, grid and Ideas ignore checkins', () => {
-  const c = setMood(newCheckin('2026-12-06', now), 'joy', 2, now);
-  assert.deepEqual(todayTasks([c], now), []);
-  assert.deepEqual(openTasks([c]), []);
-  const placed = gridItems([c]);
-  assert.ok(Object.values(placed).every((list) => list.length === 0));
-  assert.deepEqual(inboxIdeas([c]), []);
-  assert.deepEqual(keptIdeas([c]), []);
+test('Today, Tasks, grid and Ideas ignore checkins and moods', () => {
+  for (const c of [setMood(newCheckin('2026-12-06', now), 'joy', 2, now), setMood(newMood(now), 'joy', 2, now)]) {
+    assert.deepEqual(todayTasks([c], now), []);
+    assert.deepEqual(openTasks([c]), []);
+    const placed = gridItems([c]);
+    assert.ok(Object.values(placed).every((list) => list.length === 0));
+    assert.deepEqual(inboxIdeas([c]), []);
+    assert.deepEqual(keptIdeas([c]), []);
+  }
 });

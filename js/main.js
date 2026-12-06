@@ -1227,23 +1227,14 @@ function saveProjectTask() {
   toast('Task added');
 }
 
-// ---------- brain check-in ----------
-
-const SKIP_KEY = 'secondbrain-checkin-skipped'; // this device only: the day the card was skipped
-function skippedDay() {
-  try { return localStorage.getItem(SKIP_KEY); } catch { return null; }
-}
+// ---------- brain mood ----------
 
 const dietOptions = () => checkin.dietList(settings());
 
-// Hidden while the first sync runs, so a check-in made elsewhere today isn't missed.
+// Hidden while the first sync runs, so today's count includes moods made elsewhere.
 function todayCheckinCard(all, now, loading) {
   if (loading) return '';
-  const day = checkin.dayKey(now);
-  const c = checkin.checkinFor(all, day);
-  return checkinViews.checkinCard(checkin.cardState(c, skippedDay(), day), {
-    checkin: c, dietOptions: dietOptions(), hasAny: all.some((i) => i.kind === 'checkin'),
-  });
+  return checkinViews.moodCard({ todayCount: checkin.answeredOn(all, checkin.dayKey(now)), hasAny: all.some(checkin.isEntry) });
 }
 
 // The grid opens on the newest day (right); a re-draw keeps where it was scrolled.
@@ -1262,11 +1253,13 @@ function openPatterns() {
   render();
 }
 
-let checkinState = null; // { day, back }
+// The entry being edited: { id, draft, isNew, back }. A new mood is a draft
+// until something is answered; after that it is read back from the store.
+let checkinState = null;
 
-// The day's check-in, or a blank one that is only saved once something is answered.
 function currentCheckin() {
-  return checkin.checkinFor(items(), checkinState.day) ?? checkin.newCheckin(checkinState.day, new Date());
+  const saved = store.get(checkinState.id);
+  return checkin.isEntry(saved) ? saved : checkinState.draft;
 }
 
 function saveCheckin(next) {
@@ -1274,16 +1267,35 @@ function saveCheckin(next) {
   save(next);
 }
 
-function openCheckin(day, back = null) {
-  if (day > checkin.dayKey(new Date())) return; // no check-ins for days still to come
-  checkinState = { day, back };
+// A fresh mood: now, or (day given) for an earlier day.
+function openNewMood(day = null, back = null) {
+  const now = new Date();
+  if (day && day > checkin.dayKey(now)) return; // nothing for days still to come
+  const draft = checkin.newMood(now, { day });
+  checkinState = { id: draft.id, draft, isNew: true, back };
   showCheckinSheet({ top: true });
+}
+
+// An existing mood entry, or an old check-in, to edit.
+function openEntry(id, back = null) {
+  const entry = store.get(id);
+  if (!checkin.isEntry(entry)) return;
+  checkinState = { id, draft: entry, isNew: false, back };
+  showCheckinSheet({ top: true });
+}
+
+// A day's entries (from Patterns): each opens to edit, and comes back here.
+function openMoodDay(day) {
+  const today = checkin.dayKey(new Date());
+  if (day > today) return;
+  const html = checkinViews.dayEntriesSheet(day, checkin.entriesFor(items(), day), { today, dietOptions: dietOptions() });
+  sheet.open(html);
 }
 
 // Paints in place when already open, so dot taps don't replay the entrance.
 function showCheckinSheet({ top = false, focus = null } = {}) {
   if (!checkinState) return;
-  const html = checkinViews.checkinSheet(currentCheckin(), { today: checkin.dayKey(new Date()), dietOptions: dietOptions() });
+  const html = checkinViews.checkinSheet(currentCheckin(), { today: checkin.dayKey(new Date()), dietOptions: dietOptions(), isNew: checkinState.isNew });
   const shown = overlay.querySelector('.sheet > .checkin-sheet')?.parentElement;
   const body = shown ?? sheet.open(html, () => { commitCheckinForm(); checkinState = null; render(); }, checkinState.back);
   if (shown) {
@@ -1302,7 +1314,7 @@ function showCheckinSheet({ top = false, focus = null } = {}) {
 // Typed fields are kept as they change, and before anything else touches the check-in.
 function commitCheckinForm() {
   const form = overlay.querySelector('form.checkin-sheet');
-  if (!form || !checkinState || form.dataset.day !== checkinState.day) return;
+  if (!form || !checkinState || form.dataset.id !== checkinState.id) return;
   const c = currentCheckin();
   const now = new Date();
   let next = c;
@@ -1462,7 +1474,7 @@ const actions = {
   'search-clear'() { state.searchFilters = {}; render(); },
   'search-pick'(el) {
     const item = store.get(el.dataset.id);
-    if (item?.kind === 'checkin') openCheckin(item.day);
+    if (checkin.isEntry(item)) openEntry(item.id);
     else if (item?.kind === 'idea') openIdeaSheet(item.id);
     else if (item?.kind === 'project') openProject(item.id);
     else if (item?.kind === 'inspiration') openPage(item.id);
@@ -1689,21 +1701,16 @@ const actions = {
     sheet.close();
     toast('Back on your list');
   },
-  'checkin-open'() { openCheckin(checkin.dayKey(new Date())); },
-  'checkin-day'(el) { openCheckin(el.dataset.day); },
-  'checkin-skip'() {
-    try { localStorage.setItem(SKIP_KEY, checkin.dayKey(new Date())); } catch { /* the card just stays */ }
-    render();
-    toast('Skipped for today');
+  'checkin-open'() { openNewMood(); },
+  'checkin-day'(el) { openMoodDay(el.dataset.day); },
+  'mood-edit'(el) {
+    const day = store.get(el.dataset.id)?.day;
+    openEntry(el.dataset.id, day ? () => openMoodDay(day) : null);
   },
-  'checkin-unskip'() {
-    try { localStorage.removeItem(SKIP_KEY); } catch { /* opens anyway */ }
-    render();
-    openCheckin(checkin.dayKey(new Date()));
-  },
+  'mood-add-day'(el) { const { day } = el.dataset; openNewMood(day, () => openMoodDay(day)); },
   'checkin-done'() { commitCheckinForm(); checkinState = null; sheet.close(); render(); },
   'checkin-patterns'() {
-    if (checkinState) { commitCheckinForm(); checkinState = null; sheet.close(); }
+    if (checkinState) { commitCheckinForm(); checkinState = null; sheet.back = null; sheet.close(); }
     openPatterns();
   },
   'patterns-close'() { state.view = 'today'; window.scrollTo(0, 0); render(); },
@@ -1956,7 +1963,7 @@ document.addEventListener('click', (event) => {
   if (el) { actions[el.dataset.action]?.(el, event); return; }
   // A tap anywhere in a day's column on the Patterns grid opens that day (the day header is the button).
   const cell = event.target.closest('.pat td[data-cell-day]');
-  if (cell) openCheckin(cell.dataset.cellDay);
+  if (cell) openMoodDay(cell.dataset.cellDay);
 });
 
 // ---------- sync ----------

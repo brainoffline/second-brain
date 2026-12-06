@@ -18,7 +18,7 @@ const extractedText = (ex) => (ex ? EXTRACTED.map((k) => ex[k]) : []);
 export function searchText(item, ctx) {
   const { extracted, contexts = [], projectsById, itemsById } = ctx;
   const parts = [item.text, item.note, item.firstStep, item.url, item.body, item.name, item.goal];
-  if (item.kind === 'checkin') parts.push(item.notes, item.dietNote);
+  if (item.kind === 'checkin' || item.kind === 'mood') parts.push(item.notes, item.dietNote);
   parts.push(...extractedText(extracted?.get(item.id)));
   if (item.sourceIdeaId) {
     const source = itemsById?.get(item.sourceIdeaId);
@@ -48,7 +48,7 @@ function groupOf(item) {
     case 'task': return item.state === 'dropped' ? null : 'task';
     case 'project': return 'project';
     case 'inspiration': return 'inspiration';
-    case 'checkin': return 'checkin';
+    case 'checkin': case 'mood': return 'checkin'; // moods and old check-ins are one group
     default: return null;
   }
 }
@@ -64,7 +64,7 @@ function passes(item, group, f, items) {
   if (f.timeframe && item.timeframe !== f.timeframe) return false;
   if (f.waiting && !isWaiting(item, items)) return false;
   if (f.from || f.to) {
-    const on = item.kind === 'checkin' ? item.day : localDay(new Date(item.createdAt));
+    const on = group === 'checkin' ? item.day : localDay(new Date(item.createdAt));
     if ((f.from && on < f.from) || (f.to && on > f.to)) return false;
   }
   return true;

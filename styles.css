@@ -1865,6 +1865,25 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 .pat-line { display: block; overflow: visible; }
 .pat-line polyline { fill: none; stroke: var(--tone-cd); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .pat-line circle { fill: var(--tone-cd); }
-.ck-skipped { margin: 0; font-size: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; }
-.ck-skipped .link { padding: 0 4px; }
+/* A day with more than one mood: how many, under the date. */
+.pat-day button { position: relative; }
+.pat-count {
+  min-width: 16px; height: 16px; margin-top: 2px; padding: 0 3px; border-radius: 8px;
+  display: grid; place-items: center; font-size: 10px; font-weight: 800; line-height: 1;
+  background: var(--tone-cd); color: var(--surface);
+}
+.pat td.cdv { letter-spacing: -0.03em; }
+
+/* The Today card: one happy button, any time. */
+.mood-card { padding-top: 12px; padding-bottom: 12px; }
+.mood-card .actions { margin: 0; align-items: center; }
+.mood-btn { font-size: 17px; }
+
+/* A day's moods: time, then the summary. */
+.mood-day .ck-title { font-size: 20px; color: var(--text); margin: 0 0 4px; }
+.mood-day .ck-title .muted { font-size: 14px; font-weight: 500; }
+.mood-entry { width: 100%; align-items: flex-start; text-align: left; padding: 8px 12px; }
+.mood-time { flex: none; min-width: 44px; padding-top: 10px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
+.mood-entry .row-main { padding: 2px 0; }
+.mood-entry .ck-summary { margin: 4px 0; }
 .pat td.cdv { font-size: 11px; font-weight: 700; color: var(--tone-cd); cursor: pointer; }

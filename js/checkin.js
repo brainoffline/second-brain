@@ -1,6 +1,9 @@
-// Brain check-in: one item per local day, id `checkin-YYYY-MM-DD`, so two
-// devices editing the same day write the same file (newest updatedAt wins).
-// Pure logic, no I/O, no mutation: every change takes `now`.
+// Brain mood: any number of entries a day, each its own item
+// `{ id: 'mood-<compact ISO>-<rand4>', kind: 'mood', at, day, … }`, so two
+// devices capturing offline make two entries and never overwrite each other.
+// Older `kind: 'checkin'` items (one per day, id `checkin-YYYY-MM-DD`) are
+// read as one entry each and never rewritten. Pure logic, no I/O, no
+// mutation: every change takes `now`.
 import { localDay } from './model.js';
 
 export const FEELINGS = Object.freeze([
@@ -52,6 +55,30 @@ export function newCheckin(day, now) {
   };
 }
 
+// 'mood-20261206T143000000Z-k3f9': when, to the millisecond, plus 4 random
+// characters, so two captures in the same instant still differ. No ':' or '.',
+// so it is safe as a file name.
+export function moodId(now, rand = Math.random) {
+  const tail = Array.from({ length: 4 }, () => '0123456789abcdefghijklmnopqrstuvwxyz'[Math.floor(rand() * 36) % 36]).join('');
+  return `mood-${now.toISOString().replace(/[-:.]/g, '')}-${tail}`;
+}
+
+// A blank mood entry for now. opts.day ('YYYY-MM-DD') adds one for an earlier
+// day instead; it is placed at midday that day. Saved only once answered.
+export function newMood(now, { day = null, rand = Math.random } = {}) {
+  const iso = now.toISOString();
+  const today = dayKey(now);
+  const onDay = day && day !== today ? day : today;
+  const [y, m, d] = onDay.split('-').map(Number);
+  const at = onDay === today ? iso : new Date(y, m - 1, d, 12).toISOString();
+  return {
+    id: moodId(now, rand), kind: 'mood', at, day: onDay,
+    moods: Object.fromEntries(FEELINGS.map((f) => [f.id, null])),
+    comedown: null, comedownAt: null, notes: '', diet: [], dietNote: '',
+    createdAt: iso, updatedAt: iso,
+  };
+}
+
 export function setMood(c, id, value, now) {
   if (!FEELING_IDS.has(id)) throw new RangeError(`Unknown feeling ${id}`);
   return stamp(c, { moods: { ...c.moods, [id]: level(value) } }, now);
@@ -78,17 +105,25 @@ export function isEmpty(c) {
     && levelOf(c.comedown) === null && !timeOf(c.comedownAt) && blank(c.notes) && !(c.diet ?? []).length && blank(c.dietNote);
 }
 
-const isCheckin = (i) => i?.kind === 'checkin' && typeof i.day === 'string';
-const newer = (a, b) => (!b || (a.updatedAt ?? '') > (b.updatedAt ?? '') ? a : b);
+// A mood entry or an old check-in: both are entries for their `day`.
+export const isEntry = (i) => (i?.kind === 'mood' || i?.kind === 'checkin') && typeof i.day === 'string';
 
-// The check-in for a day, or null. Ids are per day, so normally there is one;
-// should two ever meet, the newer edit wins.
-export function checkinFor(items, day) {
-  const id = checkinId(day);
-  let found = null;
-  for (const i of items) if (isCheckin(i) && i.id === id) found = newer(i, found);
-  return found;
+const pad = (n) => String(n).padStart(2, '0');
+// 'HH:MM' local for an entry, or null for an old check-in (it has no time).
+export function entryTime(e) {
+  if (e?.kind !== 'mood' || typeof e.at !== 'string') return null;
+  const t = new Date(e.at);
+  return Number.isNaN(t.getTime()) ? null : `${pad(t.getHours())}:${pad(t.getMinutes())}`;
 }
+
+// A day's entries, oldest first (an old check-in, with no time, first of all).
+export function entriesFor(items, day) {
+  const key = (e) => (e.kind === 'mood' ? e.at ?? '' : '');
+  return items.filter((i) => isEntry(i) && i.day === day).sort((a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0));
+}
+
+// How many answered entries `day` has.
+export const answeredOn = (items, day) => items.filter((i) => isEntry(i) && i.day === day && !isEmpty(i)).length;
 
 const parseDay = (s) => s.split('-').map(Number);
 
@@ -107,34 +142,46 @@ export function shiftDay(day, n) {
   return dayKey(new Date(y, m - 1, d + n, 12));
 }
 
-// Feelings × days for the last `weeks` weeks, newest day last; blank cells are null.
+const mean = (values) => {
+  const got = values.filter((v) => v !== null);
+  return got.length ? got.reduce((a, b) => a + b, 0) / got.length : null;
+};
+
+// Feelings × days for the last `weeks` weeks, newest day last. A day with several
+// entries shows, per feeling, the rounded mean of the answers given (blank when
+// none was); comedown is the plain mean (to 0.1), its start the earliest given;
+// notes if any entry has some; diet the union. Blank entries are left out.
+// counts: answered entries per day; count: days with any; entries: in all.
 export function patternGrid(items, today, weeks) {
   const days = daysBack(today, weeks * 7);
-  const wanted = new Set(days.map(checkinId));
+  const wanted = new Set(days);
   const byDay = new Map();
   for (const i of items) {
-    if (isCheckin(i) && wanted.has(i.id)) byDay.set(i.day, newer(i, byDay.get(i.day)));
+    if (!isEntry(i) || !wanted.has(i.day) || isEmpty(i)) continue;
+    if (!byDay.has(i.day)) byDay.set(i.day, []);
+    byDay.get(i.day).push(i);
   }
-  const at = days.map((d) => byDay.get(d) ?? null);
-  const live = at.map((c) => (c && !isEmpty(c) ? c : null));
+  const per = days.map((d) => byDay.get(d) ?? []);
+  const avg = (list, get) => {
+    const m = mean(list.map(get));
+    return m === null ? null : Math.round(m);
+  };
   return {
     days,
-    rows: FEELINGS.map((feeling) => ({ feeling, cells: live.map((c) => levelOf(c?.moods?.[feeling.id])) })),
-    comedown: live.map((c) => levelOf(c?.comedown)),
-    comedownAt: live.map((c) => timeOf(c?.comedownAt)),
-    notes: live.map((c) => Boolean(c && !blank(c.notes))),
-    diet: live.map((c) => [...(c?.diet ?? [])]),
-    dietNote: live.map((c) => String(c?.dietNote ?? '').trim()),
-    checked: live.map(Boolean),
-    count: live.filter(Boolean).length,
+    rows: FEELINGS.map((feeling) => ({ feeling, cells: per.map((list) => avg(list, (e) => levelOf(e.moods?.[feeling.id]))) })),
+    comedown: per.map((list) => {
+      const m = mean(list.map((e) => levelOf(e.comedown)));
+      return m === null ? null : Math.round(m * 10) / 10;
+    }),
+    comedownAt: per.map((list) => list.map((e) => timeOf(e.comedownAt)).filter(Boolean).sort()[0] ?? null),
+    notes: per.map((list) => list.some((e) => !blank(e.notes))),
+    diet: per.map((list) => [...new Set(list.flatMap((e) => e.diet ?? []))]),
+    dietNote: per.map((list) => [...new Set(list.map((e) => String(e.dietNote ?? '').trim()).filter(Boolean))].join('; ')),
+    checked: per.map((list) => list.length > 0),
+    counts: per.map((list) => list.length),
+    count: per.filter((list) => list.length).length,
+    entries: per.reduce((n, list) => n + list.length, 0),
   };
-}
-
-// The Today card: 'done' once today has an answer, 'skipped' if skipped today
-// (a skip lasts for that day only), otherwise 'todo'.
-export function cardState(checkin, skippedDay, today) {
-  if (checkin && !isEmpty(checkin)) return 'done';
-  return skippedDay === today ? 'skipped' : 'todo';
 }
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

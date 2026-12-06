@@ -8,10 +8,10 @@ import { QUADRANTS } from '../grid.js';
 import { TIMEFRAMES, TIMEFRAME_LABEL } from '../tasks.js';
 import { fold, highlight } from '../search.js';
 import { contextFilter } from './tasks.js';
-import { dayLabel } from '../checkin.js';
+import { dayLabel, entryTime } from '../checkin.js';
 
-const KINDS = [['', 'All'], ['idea', 'Ideas'], ['link', 'Links'], ['task', 'Tasks'], ['project', 'Projects'], ['inspiration', 'Inspiration'], ['checkin', 'Check-ins']];
-const ORDER = [['task', 'Tasks'], ['project', 'Projects'], ['idea', 'Ideas'], ['link', 'Links'], ['inspiration', 'Inspiration'], ['checkin', 'Check-in']];
+const KINDS = [['', 'All'], ['idea', 'Ideas'], ['link', 'Links'], ['task', 'Tasks'], ['project', 'Projects'], ['inspiration', 'Inspiration'], ['checkin', 'Moods']];
+const ORDER = [['task', 'Tasks'], ['project', 'Projects'], ['idea', 'Ideas'], ['link', 'Links'], ['inspiration', 'Inspiration'], ['checkin', 'Mood']];
 const KIND_EMOJI = { Link: '🔗', Photo: '📷', 'Voice note': '🎙️', Drawing: '🎨', Idea: '💡' };
 const PER_GROUP = 30;
 
@@ -102,6 +102,10 @@ function rowParts(item, extracted) {
       return { badge: item.emoji || '📁', title: item.name || 'Untitled project', sub: 'Project' };
     case 'checkin':
       return { badge: '🧠', title: dayLabel(item.day), sub: 'Check-in' };
+    case 'mood': {
+      const t = entryTime(item);
+      return { badge: '🧠', title: `${dayLabel(item.day)}${t ? ` · ${t}` : ''}`, sub: 'Mood' };
+    }
     default:
       return { badge: '✨', title: item.text || 'Untitled page', sub: 'Inspiration' };
   }
