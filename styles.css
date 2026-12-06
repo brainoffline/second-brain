@@ -71,8 +71,37 @@ h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 8px; le
   display: flex;
   align-items: center;
 }
-.hero-art { position: absolute; inset: 0 0 0 58%; }
+.hero-art {
+  position: absolute; inset: 0 0 0 58%;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 22%);
+  mask-image: linear-gradient(to right, transparent, #000 22%);
+}
 .hero-art svg { width: 100%; height: 100%; display: block; }
+
+/* A slow colour wash drifts behind everything; the day's shapes float on top.
+   Both move with transform only. --hero-t (set on each render) keeps the phase
+   continuous when the header is re-drawn, so nothing jumps. */
+.hero::before {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 300%;
+  background: linear-gradient(100deg,
+    var(--day-bg) 0%,
+    color-mix(in srgb, var(--a1) 26%, var(--day-bg)) 14%,
+    var(--day-bg) 28%,
+    color-mix(in srgb, var(--a2) 26%, var(--day-bg)) 42%,
+    var(--day-bg) 56%,
+    color-mix(in srgb, var(--a3) 26%, var(--day-bg)) 70%,
+    var(--day-bg) 84%,
+    color-mix(in srgb, var(--a4) 26%, var(--day-bg)) 100%);
+  will-change: transform;
+  animation: hero-wash 40s ease-in-out infinite alternate;
+  animation-delay: calc(-1 * var(--hero-t, 0s));
+}
+.hero-shape {
+  animation: hero-float var(--d, 18s) ease-in-out infinite;
+  animation-delay: calc(var(--delay, 0s) - var(--hero-t, 0s));
+}
+@keyframes hero-wash { to { transform: translateX(-66.667%); } }
+@keyframes hero-float { 50% { transform: translate(var(--dx, 0), var(--dy, 0)); } }
 .hero-text { position: relative; padding: 16px 18px; }
 .hero-weekday { font-size: 14px; font-weight: 500; }
 .hero-date { font-size: 28px; font-weight: 700; line-height: 1.1; }

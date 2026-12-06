@@ -12,7 +12,8 @@ const PALETTES = [
   { bg: '#ffe08a', ink: '#3a2a00', accents: ['#f0997b', '#5dcaa5', '#afa9ec', '#85b7eb'] },
 ];
 
-const KINDS = ['circles', 'blobs', 'stripes', 'confetti'];
+// Shape kinds a day can draw. Repeats make the simple ones a little more common.
+const KINDS = ['circle', 'circle', 'ring', 'blob', 'blob', 'flower', 'star', 'squiggle'];
 const W = 320;
 const H = 96;
 
@@ -42,52 +43,96 @@ function dayNumber(dayString) {
 
 const r1 = (n) => Math.round(n * 10) / 10;
 
+const pick = (rng, list) => list[Math.floor(rng() * list.length)];
+
+// A soft closed curve through points around the centre (Catmull-Rom as cubic Béziers).
+function blobPath(rng, r) {
+  const n = 6;
+  const pts = Array.from({ length: n }, (_, i) => {
+    const a = (Math.PI * 2 * i) / n;
+    const k = r * (0.75 + rng() * 0.35);
+    return [Math.cos(a) * k, Math.sin(a) * k];
+  });
+  const at = (i) => pts[(i + n) % n];
+  let d = `M${r1(pts[0][0])} ${r1(pts[0][1])}`;
+  for (let i = 0; i < n; i += 1) {
+    const [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+    const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += `C${r1(c1[0])} ${r1(c1[1])} ${r1(c2[0])} ${r1(c2[1])} ${r1(p2[0])} ${r1(p2[1])}`;
+  }
+  return `${d}Z`;
+}
+
+// Each shape is drawn around (0, 0); the caller moves it into place.
 const DRAW = {
-  circles(rng, colours) {
-    return Array.from({ length: 7 }, (_, i) => {
-      const cx = r1(W * 0.35 + rng() * W * 0.65);
-      const cy = r1(rng() * H);
-      const r = r1(8 + rng() * 30);
-      return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${colours[i % 4]}"/>`;
-    }).join('');
+  circle: (rng, r, c) => `<circle r="${r1(r * 0.8)}" fill="${c}"/>`,
+  ring: (rng, r, c) => `<circle r="${r1(r * 0.75)}" fill="none" stroke="${c}" stroke-width="${r1(r * 0.3)}"/>`,
+  blob: (rng, r, c) => `<path d="${blobPath(rng, r)}" fill="${c}"/>`,
+  flower(rng, r, c, centre) {
+    const n = 5 + Math.floor(rng() * 2);
+    const petals = Array.from({ length: n }, (_, i) =>
+      `<ellipse cy="${r1(-r * 0.5)}" rx="${r1(r * 0.3)}" ry="${r1(r * 0.5)}" transform="rotate(${Math.round((360 * i) / n)})"/>`).join('');
+    return `<g fill="${c}">${petals}</g><circle r="${r1(r * 0.28)}" fill="${centre}"/>`;
   },
-  blobs(rng, colours) {
-    return Array.from({ length: 4 }, (_, i) => {
-      const cx = r1(W * 0.4 + rng() * W * 0.55);
-      const cy = r1(H * 0.2 + rng() * H * 0.6);
-      const rx = r1(22 + rng() * 34);
-      const ry = r1(16 + rng() * 26);
-      const rot = Math.round(rng() * 180);
-      return `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${colours[i]}" transform="rotate(${rot} ${cx} ${cy})"/>`;
-    }).join('');
+  star(rng, r, c) {
+    const points = 4 + Math.floor(rng() * 2);
+    const inner = 0.42 + rng() * 0.1;
+    const xy = Array.from({ length: points * 2 }, (_, i) => {
+      const a = (Math.PI * i) / points - Math.PI / 2;
+      const k = r * (i % 2 ? inner : 0.95);
+      return `${r1(Math.cos(a) * k)},${r1(Math.sin(a) * k)}`;
+    }).join(' ');
+    return `<polygon points="${xy}" fill="${c}" stroke="${c}" stroke-width="3" stroke-linejoin="round"/>`;
   },
-  stripes(rng, colours) {
-    const tilt = Math.round(-30 + rng() * 60);
-    const start = W * 0.45;
-    return Array.from({ length: 6 }, (_, i) => {
-      const x = r1(start + i * 30 + rng() * 8);
-      const w = r1(10 + rng() * 14);
-      return `<rect x="${x}" y="-40" width="${w}" height="${H + 80}" rx="${r1(w / 2)}" fill="${colours[i % 4]}" transform="rotate(${tilt} ${x} ${H / 2})"/>`;
-    }).join('');
-  },
-  confetti(rng, colours) {
-    return Array.from({ length: 22 }, (_, i) => {
-      const x = r1(W * 0.3 + rng() * W * 0.7);
-      const y = r1(rng() * H);
-      const s = r1(6 + rng() * 12);
-      const rot = Math.round(rng() * 90);
-      return i % 3 === 0
-        ? `<circle cx="${x}" cy="${y}" r="${r1(s / 2)}" fill="${colours[i % 4]}"/>`
-        : `<rect x="${x}" y="${y}" width="${s}" height="${s}" rx="3" fill="${colours[i % 4]}" transform="rotate(${rot} ${x} ${y})"/>`;
-    }).join('');
+  squiggle(rng, r, c) {
+    const waves = 3;
+    const step = (r * 2) / (waves * 2);
+    const amp = r * (0.25 + rng() * 0.15);
+    let d = `M${r1(-r)} 0`;
+    for (let i = 0; i < waves * 2; i += 1) {
+      d += `Q${r1(-r + step * (i + 0.5))} ${r1(i % 2 ? amp : -amp)} ${r1(-r + step * (i + 1))} 0`;
+    }
+    return `<path d="${d}" fill="none" stroke="${c}" stroke-width="${r1(Math.max(4, r * 0.22))}" stroke-linecap="round"/>`;
   },
 };
+
+// A gentle drift: 14–24 s per loop, a few px at most, each shape starting part-way through.
+function drift(rng) {
+  const d = r1(14 + rng() * 10);
+  const delay = r1(-rng() * d);
+  const sway = () => r1((1.5 + rng() * 2) * (rng() < 0.5 ? -1 : 1));
+  return `--d:${d}s;--delay:${delay}s;--dx:${sway()}px;--dy:${sway()}px`;
+}
+
+function floatingShapes(rng, colours) {
+  const count = 5 + Math.floor(rng() * 4);
+  // A jittered two-row zigzag over the right of the picture: the part a phone shows.
+  const left = 192;
+  const cols = Math.ceil(count / 2);
+  const span = (W - 6 - left) / cols;
+  const kinds = [];
+  const shapes = Array.from({ length: count }, (_, i) => {
+    const kind = pick(rng, KINDS);
+    kinds.push(kind);
+    const r = 8 + rng() * 9;
+    const col = Math.floor(i / 2);
+    const row = i % 2;
+    const x = r1(left + span * (col + 0.5 + (row ? 0.25 : -0.15)) + (rng() - 0.5) * span * 0.3);
+    const y = r1((row ? 64 : 26) + (rng() - 0.5) * 16);
+    const turn = Math.round(rng() * 360);
+    const colour = colours[(i + Math.floor(rng() * 2)) % colours.length];
+    const centre = colours[(colours.indexOf(colour) + 2) % colours.length];
+    const body = DRAW[kind](rng, r, colour, centre);
+    return `<g class="hero-shape" data-kind="${kind}" style="${drift(rng)}"><g transform="translate(${x} ${y}) rotate(${turn})">${body}</g></g>`;
+  });
+  return { kinds, shapes: shapes.join('') };
+}
 
 export function dailyTheme(dayString) {
   const rng = mulberry32(hash(dayString));
   const palette = PALETTES[(dayNumber(dayString) * 3) % PALETTES.length];
-  const kind = KINDS[Math.floor(rng() * KINDS.length)];
-  const shapes = DRAW[kind](rng, palette.accents);
+  const { kinds, shapes } = floatingShapes(rng, palette.accents);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">${shapes}</svg>`;
-  return { palette: { ...palette, accents: [...palette.accents] }, kind, svg };
+  return { palette: { ...palette, accents: [...palette.accents] }, kinds, svg };
 }

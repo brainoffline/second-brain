@@ -263,6 +263,8 @@ function render() {
     }[state.view]();
     const typing = document.activeElement?.matches?.('[data-search-input]') ? document.activeElement : null;
     app.innerHTML = `${views.header(theme, now, statusLine())}${['today', 'inbox'].includes(state.view) ? views.captureBar() : ''}<main>${view}</main>${views.bottomNav(state.view, all)}`;
+    // The header animations restart with each re-draw; start them where they were.
+    app.querySelector('.hero')?.style.setProperty('--hero-t', `${(performance.now() / 1000).toFixed(2)}s`);
     resolveMedia(app);
     keepSearchFocus(typing);
     refreshProjectPage();
