@@ -4,38 +4,48 @@
 // given as text (aria-label / title, or the digit itself).
 
 import { esc } from '../views.js';
-import { FEELINGS, LEVELS, patternGrid, dayLabel, weekdayOf, MONTHS } from '../checkin.js';
+import { FEELINGS, LEVELS, patternGrid, dayLabel, weekdayOf, MONTHS, levelOf } from '../checkin.js';
 
 export { dayLabel };
 
 const levelText = (v) => (v == null ? 'not answered' : `${LEVELS[v]} (${v})`);
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const timeOf = (t) => (typeof t === 'string' && HHMM.test(t) ? t : null);
 const tone = (t) => (t === 'positive' ? 'pos' : 'hard');
 const optionFor = (options, id) => options.find((o) => o.id === id) ?? { id, emoji: '🍽️', name: id };
 
 // ---------- Today card ----------
 
+const clip = (text) => (text.length > 90 ? `${text.slice(0, 89)}…` : text);
+
 function summary(c, dietOptions) {
-  const answered = FEELINGS.filter((f) => c.moods?.[f.id] != null)
-    .sort((a, b) => c.moods[b.id] - c.moods[a.id]);
+  const mood = (f) => levelOf(c.moods?.[f.id]);
+  const answered = FEELINGS.filter((f) => mood(f) !== null).sort((a, b) => mood(b) - mood(a));
   const top = answered.slice(0, 5).map((f) => {
-    const v = c.moods[f.id];
+    const v = mood(f);
     return `<span class="ck-pill ${tone(f.tone)} l${v}" title="${esc(`${f.label}: ${levelText(v)}`)}">${esc(f.label)} <b>${v}</b></span>`;
   }).join('');
   const more = answered.length > 5 ? `<span class="muted">+${answered.length - 5} more</span>` : '';
-  const comedown = c.comedown != null || c.comedownAt
-    ? `<span class="ck-pill cd">Comedown ${c.comedown != null ? `<b>${c.comedown}</b>` : ''}${c.comedownAt ? ` from ${esc(c.comedownAt)}` : ''}</span>` : '';
+  const cd = levelOf(c.comedown);
+  const at = timeOf(c.comedownAt);
+  const comedown = cd !== null || at
+    ? `<span class="ck-pill cd">Comedown ${cd !== null ? `<b>${cd}</b>` : ''}${at ? ` from ${at}` : ''}</span>` : '';
   const diet = (c.diet ?? []).map((id) => optionFor(dietOptions, id));
   const dietHtml = diet.length
     ? `<span class="ck-diet" title="${esc(diet.map((o) => o.name).join(', '))}">${diet.map((o) => esc(o.emoji)).join(' ')}<span class="sr-only">Diet: ${esc(diet.map((o) => o.name).join(', '))}</span></span>` : '';
   const note = String(c.notes ?? '').trim();
+  const dietNote = String(c.dietNote ?? '').trim();
   return `
     <div class="ck-summary">${top}${more}${comedown}${dietHtml}</div>
-    ${note ? `<p class="card-sub ck-note">📝 ${esc(note.length > 90 ? `${note.slice(0, 89)}…` : note)}</p>` : ''}`;
+    ${note ? `<p class="card-sub ck-note">📝 ${esc(clip(note))}</p>` : ''}
+    ${dietNote ? `<p class="card-sub ck-note">🍽️ ${esc(clip(dietNote))}</p>` : ''}`;
 }
 
 // state: 'todo' | 'skipped' | 'done' (cardState). opts: { checkin, dietOptions, hasAny } — hasAny: any check-in exists.
 export function checkinCard(state, { checkin = null, dietOptions = [], hasAny = false } = {}) {
-  if (state === 'skipped') return '';
+  if (state === 'skipped') {
+    return `<p class="ck-skipped muted">Skipped today · <button type="button" class="link" data-action="checkin-unskip">Check in anyway</button></p>`;
+  }
   const patterns = '<button type="button" class="btn" data-action="checkin-patterns">See patterns</button>';
   if (state === 'done') {
     return `
@@ -82,7 +92,7 @@ export function checkinSheet(c, { today, dietOptions = [] }) {
   const title = c.day === today ? 'How’s your brain today?' : `How was your brain on ${esc(dayLabel(c.day))}?`;
   const group = (t, label) => `
     <fieldset class="ck-group"><legend>${label}</legend>
-      ${FEELINGS.filter((f) => f.tone === t).map((f) => moodRow(f, c.moods?.[f.id] ?? null)).join('')}
+      ${FEELINGS.filter((f) => f.tone === t).map((f) => moodRow(f, levelOf(c.moods?.[f.id]))).join('')}
     </fieldset>`;
   const chosen = new Set(c.diet ?? []);
   const extra = [...chosen].filter((id) => !dietOptions.some((o) => o.id === id)).map((id) => optionFor(dietOptions, id));
@@ -99,11 +109,11 @@ export function checkinSheet(c, { today, dietOptions = [] }) {
     <fieldset class="ck-group"><legend>Comedown</legend>
       <div class="ck-row" role="group" aria-label="Comedown">
         <span class="ck-name">Comedown</span>
-        <span class="ck-dots">${dots('ck-comedown', '', 'Comedown', c.comedown ?? null, 'cd')}</span>
-        <span class="ck-val">${c.comedown == null ? '–' : esc(LEVELS[c.comedown])}</span>
+        <span class="ck-dots">${dots('ck-comedown', '', 'Comedown', levelOf(c.comedown), 'cd')}</span>
+        <span class="ck-val">${levelOf(c.comedown) === null ? '–' : esc(LEVELS[c.comedown])}</span>
       </div>
       <label class="field ck-time"><span class="field-label">Started at (optional)</span>
-        <input type="time" name="comedownAt" value="${esc(c.comedownAt ?? '')}"></label>
+        <input type="time" name="comedownAt" value="${timeOf(c.comedownAt) ?? ''}"></label>
     </fieldset>
     <label class="field"><span class="field-label">Notes</span>
       <textarea name="notes" rows="3" placeholder="Anything worth remembering: side-effects, what happened…">${esc(c.notes ?? '')}</textarea></label>
@@ -193,7 +203,7 @@ export function patternsScreen(items, today, { weeks = 8, dietOptions = [] } = {
     const t = tone(row.feeling.tone);
     const first = i === 0 || FEELINGS[i - 1].tone !== row.feeling.tone;
     return `${first ? gap : ''}<tr class="pat-${t}"><th scope="row">${esc(row.feeling.label)}</th>${row.cells.map((v, k) => cell(
-      g.days[k], `${row.feeling.label}, ${dayLabel(g.days[k])}: ${levelText(v)}`,
+      g.days[k], `${row.feeling.label}, ${dayLabel(g.days[k])}: ${g.checked[k] ? levelText(v) : 'no check-in'}`,
       v == null ? '' : `<span>${v}</span>`, `${v == null ? 'blank' : `lv ${t} l${v}`}`,
     )).join('')}</tr>`;
   };
@@ -204,9 +214,21 @@ export function patternsScreen(items, today, { weeks = 8, dietOptions = [] } = {
     const note = had && g.dietNote[k] ? ` (${g.dietNote[k]})` : '';
     return cell(g.days[k], `${o.name}, ${dayLabel(g.days[k])}: ${had ? 'yes' : g.checked[k] ? 'no' : 'no check-in'}${note}`, had ? esc(o.emoji) : '', `dt${had ? ' on' : ''}`);
   }).join('')}</tr>`).join('');
-  const notesRow = `<tr class="pat-notes"><th scope="row">Notes</th>${g.notes.map((has, k) => cell(
-    g.days[k], `${dayLabel(g.days[k])}: ${has ? 'Has notes' : 'no notes'}`, has ? '<span aria-hidden="true">📝</span>' : '', `nt`,
-  )).join('')}</tr>`;
+  // 📝 for notes, 🍽️ for a day with only a diet note.
+  const notesRow = `<tr class="pat-notes"><th scope="row">Notes</th>${g.notes.map((has, k) => {
+    const dn = g.dietNote[k];
+    const said = [has && 'Has notes', dn && `Has a diet note: ${dn}`].filter(Boolean).join('; ');
+    const label = said || (g.checked[k] ? 'no notes' : 'no check-in');
+    const mark = has ? '📝' : dn ? '🍽️' : '';
+    return cell(g.days[k], `${dayLabel(g.days[k])}: ${label}`, mark ? `<span aria-hidden="true">${mark}</span>` : '', 'nt');
+  }).join('')}</tr>`;
+  // The line's values as digits (⏱ for a start time with no level), each with its text.
+  const comedownRow = `<tr class="pat-cdv"><th scope="row"><span class="sr-only">Comedown by day</span></th>${g.comedown.map((v, k) => {
+    const at = g.comedownAt[k];
+    const label = g.checked[k] ? `${levelText(v)}${at ? `, from ${at}` : ''}` : 'no check-in';
+    const inner = v !== null ? `<span>${v}</span>` : at ? '<span aria-hidden="true">⏱</span>' : '';
+    return cell(g.days[k], `Comedown, ${dayLabel(g.days[k])}: ${label}`, inner, 'cdv');
+  }).join('')}</tr>`;
   const legend = `
   <div class="pat-legend" aria-hidden="true">
     <span class="lg"><i class="sw lv pos l1"></i><i class="sw lv pos l2"></i><i class="sw lv pos l3"></i><i class="sw lv pos l4"></i> Good</span>
@@ -224,6 +246,7 @@ export function patternsScreen(items, today, { weeks = 8, dietOptions = [] } = {
         <thead><tr><th scope="col" class="pat-corner"><span class="sr-only">Day</span></th>${g.days.map(dayHead).join('')}</tr></thead>
         <tbody>
           <tr class="pat-cd"><th scope="row">Comedown</th><td colspan="${n}" class="pat-line-cell">${comedownLine(g.comedown, g.days)}</td></tr>
+          ${comedownRow}
           ${notesRow}
           ${g.rows.map(feelingRow).join('')}
           ${dietRows}

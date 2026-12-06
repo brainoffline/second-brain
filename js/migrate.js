@@ -62,6 +62,15 @@ export function migrateItems(items, now) {
   return out;
 }
 
+// Settings with `patch` added, for a change the person made. Adds to the real
+// settings item when there is one. Makes a new one only when no other copy can
+// exist: no OneDrive, or a sync has listed OneDrive since opening. Otherwise
+// null — a stub stamped now would beat the real settings on the next sync.
+export function settingsWith(stored, patch, { oneDrive, syncedOnce }, now) {
+  if (!stored && oneDrive && !syncedOnce) return null;
+  return { ...(stored ?? { id: 'settings', kind: 'settings' }), ...patch, updatedAt: now.toISOString() };
+}
+
 // Settings without contexts gain the defaults plus every tag context in use,
 // whether still an old `tag` or already moved onto an item's `contexts`
 // (the real settings may arrive from another device after items migrated).

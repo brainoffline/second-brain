@@ -1,7 +1,7 @@
 process.env.TZ = 'Europe/London';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { migrateItems, settingsNeedsContexts } from '../js/migrate.js';
+import { migrateItems, settingsNeedsContexts, settingsWith } from '../js/migrate.js';
 import { newItem, sortItem, newPage } from '../js/model.js';
 import { newIdea } from '../js/ideas.js';
 import { newTask } from '../js/tasks.js';
@@ -163,4 +163,21 @@ test('migrated settings are stamped old + 1 ms', () => {
   const settings = { id: 'settings', kind: 'settings', updatedAt: '2026-03-03T10:00:00.000Z' };
   assert.equal(settingsNeedsContexts(settings, []).updatedAt, '2026-03-03T10:00:00.001Z');
   assert.equal(settingsNeedsContexts({ id: 'settings', kind: 'settings' }, []).updatedAt, new Date(1).toISOString());
+});
+
+test('settingsWith adds fields to the real settings item', () => {
+  const real = { id: 'settings', kind: 'settings', contexts: [], calendarId: 'c', updatedAt: '2026-01-01T00:00:00.000Z' };
+  const next = settingsWith(real, { dietOptions: [] }, { oneDrive: true, syncedOnce: false }, now);
+  assert.deepEqual(next, { ...real, dietOptions: [], updatedAt: NOW });
+  assert.equal(real.dietOptions, undefined, 'input untouched');
+});
+
+test('settingsWith makes a settings item only when none can exist elsewhere', () => {
+  const patch = { contexts: [] };
+  // OneDrive set up but never synced (signed out, or first sync not done): a stub would beat the real one.
+  assert.equal(settingsWith(null, patch, { oneDrive: true, syncedOnce: false }, now), null);
+  // A sync has listed OneDrive and found none, or there is no OneDrive at all.
+  const made = { id: 'settings', kind: 'settings', contexts: [], updatedAt: NOW };
+  assert.deepEqual(settingsWith(null, patch, { oneDrive: true, syncedOnce: true }, now), made);
+  assert.deepEqual(settingsWith(undefined, patch, { oneDrive: false, syncedOnce: false }, now), made);
 });

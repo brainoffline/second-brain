@@ -26,7 +26,7 @@ test('the Today card in each state', () => {
   assert.doesNotMatch(todo, /checkin-patterns/);
   assert.match(checkinCard('todo', { hasAny: true }), /data-action="checkin-patterns"/);
 
-  assert.equal(checkinCard('skipped', {}), '');
+  assert.match(checkinCard('skipped', {}), /Skipped today/);
 
   const c = setDietNote(toggleDiet(setComedown(setNotes(setMood(setMood(newCheckin(TODAY, now), 'tired', 3, now), 'joy', 1, now), EVIL, now), 2, '14:30', now), 'water', now), EVIL, now);
   const done = checkinCard('done', { checkin: c, dietOptions: DEFAULT_DIET, hasAny: true });
@@ -108,4 +108,60 @@ test('search shows check-ins as a Check-in group', () => {
   assert.match(html, /data-action="search-pick" data-id="checkin-2026-12-05"/);
   assert.match(html, /<mark>mouth<\/mark>/);
   assert.match(html, /Sat 5 Dec/);
+});
+
+// ---------- review fixes ----------
+
+test('the card shows a check-in with only a diet note or only a comedown time', () => {
+  const dietOnly = setDietNote(newCheckin(TODAY, now), 'skipped lunch', now);
+  assert.equal(cardState(dietOnly, null, TODAY), 'done');
+  assert.match(checkinCard('done', { checkin: dietOnly, dietOptions: DEFAULT_DIET }), /skipped lunch/);
+  const timeOnly = setComedown(newCheckin(TODAY, now), null, '15:30', now);
+  assert.match(checkinCard('done', { checkin: timeOnly, dietOptions: DEFAULT_DIET }), /15:30/);
+});
+
+test('Patterns marks a day with only a diet note or only a comedown time', () => {
+  const dietOnly = setDietNote(newCheckin('2026-12-05', now), 'skipped lunch', now);
+  const timeOnly = setComedown(newCheckin('2026-12-04', now), null, '15:30', now);
+  const html = patternsScreen([dietOnly, timeOnly], TODAY, { weeks: 4, dietOptions: DEFAULT_DIET });
+  assert.match(html, /aria-label="Sat 5 Dec: Has a diet note: skipped lunch"/);
+  assert.match(html, /aria-label="Comedown, Fri 4 Dec: not answered, from 15:30"/);
+});
+
+test('Patterns gives the comedown values as text, a day at a time', () => {
+  const c = setComedown(newCheckin('2026-12-05', now), 2, '14:00', now);
+  const html = patternsScreen([c], TODAY, { weeks: 4, dietOptions: DEFAULT_DIET });
+  assert.match(html, /aria-label="Comedown, Sat 5 Dec: some \(2\), from 14:00"[^>]*><span>2<\/span>/);
+  assert.match(html, /aria-label="Comedown, Sun 6 Dec: no check-in"/);
+});
+
+test('blank cells on days with no check-in say so', () => {
+  const c = setMood(newCheckin('2026-12-05', now), 'joy', 1, now);
+  const html = patternsScreen([c], TODAY, { weeks: 4, dietOptions: DEFAULT_DIET });
+  assert.match(html, /aria-label="Joy, Sun 6 Dec: no check-in"/);
+  assert.match(html, /aria-label="Energy, Sat 5 Dec: not answered"/);
+  assert.match(html, /aria-label="Sun 6 Dec: no check-in"/);
+});
+
+test('a skipped card collapses to one line that can still check in', () => {
+  const html = checkinCard('skipped', {});
+  assert.match(html, /Skipped today/);
+  assert.match(html, /data-action="checkin-unskip"/);
+  assert.doesNotMatch(html, /data-action="checkin-skip"/);
+});
+
+test('only 0–4 whole numbers become values; anything else is blank', () => {
+  const bad = { ...newCheckin('2026-12-05', now), moods: { ...newCheckin('2026-12-05', now).moods, joy: '"><b>x', energy: 7, sad: 2.5, tired: 3 }, comedown: '4"' };
+  const grid = patternsScreen([bad], TODAY, { weeks: 4, dietOptions: DEFAULT_DIET });
+  assert.doesNotMatch(grid, /<b>x/);
+  assert.doesNotMatch(grid, /l7|l2\.5/);
+  assert.match(grid, /aria-label="Joy, Sat 5 Dec: not answered"/);
+  assert.match(grid, /aria-label="Tired, Sat 5 Dec: a lot \(3\)"/);
+  const sheet = checkinSheet(bad, { today: TODAY, dietOptions: DEFAULT_DIET });
+  assert.doesNotMatch(sheet, /<b>x/);
+  assert.doesNotMatch(sheet, /data-feeling="energy" data-value="\d" aria-pressed="true"/);
+  const card = checkinCard('done', { checkin: bad, dietOptions: DEFAULT_DIET });
+  assert.doesNotMatch(card, /<b>x|Energy|Joy/);
+  assert.match(card, /Tired/);
+  assert.equal(cardState({ ...newCheckin(TODAY, now), moods: { joy: 'x' } }, null, TODAY), 'todo');
 });

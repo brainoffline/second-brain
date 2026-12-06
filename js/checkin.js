@@ -36,6 +36,10 @@ const level = (v) => {
   if (!Number.isInteger(v) || v < 0 || v > 4) throw new RangeError(`A level is 0–4 or null, not ${v}`);
   return v;
 };
+// A stored value as a level: only 0–4 whole numbers count; anything else is blank.
+export const levelOf = (v) => (Number.isInteger(v) && v >= 0 && v <= 4 ? v : null);
+const timeOf = (t) => (typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t) ? t : null);
+
 const stamp = (c, patch, now) => ({ ...c, ...patch, updatedAt: now.toISOString() });
 
 export function newCheckin(day, now) {
@@ -70,8 +74,8 @@ const blank = (s) => !String(s ?? '').trim();
 
 // True when nothing has been answered (a 0 is an answer).
 export function isEmpty(c) {
-  return Object.values(c.moods ?? {}).every((v) => v == null)
-    && c.comedown == null && !c.comedownAt && blank(c.notes) && !(c.diet ?? []).length && blank(c.dietNote);
+  return Object.values(c.moods ?? {}).every((v) => levelOf(v) === null)
+    && levelOf(c.comedown) === null && !timeOf(c.comedownAt) && blank(c.notes) && !(c.diet ?? []).length && blank(c.dietNote);
 }
 
 const isCheckin = (i) => i?.kind === 'checkin' && typeof i.day === 'string';
@@ -109,12 +113,12 @@ export function patternGrid(items, today, weeks) {
   const live = at.map((c) => (c && !isEmpty(c) ? c : null));
   return {
     days,
-    rows: FEELINGS.map((feeling) => ({ feeling, cells: live.map((c) => c?.moods?.[feeling.id] ?? null) })),
-    comedown: live.map((c) => c?.comedown ?? null),
-    comedownAt: live.map((c) => c?.comedownAt ?? null),
+    rows: FEELINGS.map((feeling) => ({ feeling, cells: live.map((c) => levelOf(c?.moods?.[feeling.id])) })),
+    comedown: live.map((c) => levelOf(c?.comedown)),
+    comedownAt: live.map((c) => timeOf(c?.comedownAt)),
     notes: live.map((c) => Boolean(c && !blank(c.notes))),
     diet: live.map((c) => [...(c?.diet ?? [])]),
-    dietNote: live.map((c) => c?.dietNote ?? ''),
+    dietNote: live.map((c) => String(c?.dietNote ?? '').trim()),
     checked: live.map(Boolean),
     count: live.filter(Boolean).length,
   };

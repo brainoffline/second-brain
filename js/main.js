@@ -26,7 +26,7 @@ import { contextList, addContext } from './contexts.js';
 import * as capture from './capture.js';
 import * as ink from './ink.js';
 import { seedPages } from './inspiration-seed.js';
-import { migrateItems, settingsNeedsContexts } from './migrate.js';
+import { migrateItems, settingsNeedsContexts, settingsWith } from './migrate.js';
 import { createMusicLibrary } from './music.js';
 import { createPlayer, PLAYER_ICONS } from './player.js';
 import { openViewer } from './views/viewer.js';
@@ -137,6 +137,18 @@ const save = (item) => {
 
 function settings() {
   return store.get(SETTINGS_ID) ?? { id: SETTINGS_ID, kind: 'settings', updatedAt: new Date(0).toISOString() };
+}
+
+// A change the person made to settings. False (with a toast) when there is no
+// settings item yet and OneDrive may hold one this device hasn't seen.
+function saveSettings(patch) {
+  const next = settingsWith(store.get(SETTINGS_ID), patch, { oneDrive: Boolean(config.msClientId), syncedOnce: state.syncedOnce }, new Date());
+  if (!next) {
+    toast(signedInNow() ? 'Not saved yet: still loading from OneDrive. Try again in a moment.' : 'Sign in to OneDrive first, so this doesn\'t replace your settings there.');
+    return false;
+  }
+  store.save(next).catch(() => toast(STORAGE_FULL));
+  return true;
 }
 
 function housekeeping() {
@@ -1294,20 +1306,12 @@ function showDietSheet() {
 
 function saveDiet() {
   readDietRows();
-  const stored = store.get(SETTINGS_ID);
-  // Only a real settings item gains dietOptions. Making one from the stub is
-  // safe only when there is no OneDrive copy it could beat: not signed in, or
-  // a sync has listed what is there.
-  if (!stored && signedInNow() && !state.syncedOnce) {
-    toast('Not saved yet: still loading from OneDrive. Try again in a moment.');
-    return;
-  }
   const before = dietOptions();
   let list = dietRows.filter((d) => d.id).map(({ id, emoji, name }) => ({
     id, emoji: emoji || '🍽️', name: name || before.find((d) => d.id === id)?.name || id,
   }));
   for (const d of dietRows.filter((r) => !r.id && r.name)) list = addContext(list, { emoji: d.emoji || '🍽️', name: d.name });
-  store.save({ ...(stored ?? settings()), dietOptions: list, updatedAt: new Date().toISOString() }).catch(() => toast(STORAGE_FULL));
+  if (!saveSettings({ dietOptions: list })) return;
   dietRows = null;
   sheet.close();
   render();
@@ -1344,8 +1348,7 @@ function saveContexts() {
     id, emoji: emoji || '🏷️', name: name || before.find((c) => c.id === id)?.name || id,
   }));
   for (const c of contextRows.filter((r) => !r.id && r.name)) list = addContext(list, { emoji: c.emoji || '🏷️', name: c.name });
-  // A user action, so a settings item may be made here if none exists yet.
-  store.save({ ...settings(), contexts: list, updatedAt: new Date().toISOString() }).catch(() => toast(STORAGE_FULL));
+  if (!saveSettings({ contexts: list })) return;
   if (state.tasksContext && !list.some((c) => c.id === state.tasksContext)) state.tasksContext = null;
   if (state.searchFilters.context && !list.some((c) => c.id === state.searchFilters.context)) state.searchFilters = { ...state.searchFilters, context: null };
   contextRows = null;
@@ -1623,6 +1626,11 @@ const actions = {
     try { localStorage.setItem(SKIP_KEY, checkin.dayKey(new Date())); } catch { /* the card just stays */ }
     render();
     toast('Skipped for today');
+  },
+  'checkin-unskip'() {
+    try { localStorage.removeItem(SKIP_KEY); } catch { /* opens anyway */ }
+    render();
+    openCheckin(checkin.dayKey(new Date()));
   },
   'checkin-done'() { commitCheckinForm(); checkinState = null; sheet.close(); render(); },
   'checkin-patterns'() {
