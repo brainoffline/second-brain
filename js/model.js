@@ -102,3 +102,11 @@ export function isJustUrl(text) {
 export function domainOf(url) {
   try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
 }
+
+// The ids in `ids` that were not in `prevIds`. A first look (no prevIds) finds nothing new,
+// so only rows that arrive after the screen is first drawn count as new.
+export function newIds(prevIds, ids) {
+  if (!prevIds) return new Set();
+  const before = prevIds instanceof Set ? prevIds : new Set(prevIds);
+  return new Set([...ids].filter((id) => !before.has(id)));
+}

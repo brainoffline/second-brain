@@ -1,7 +1,7 @@
 // The Ideas library: kept ideas with filters, and the idea sheet.
 // Pure: state in, markup out. Events are wired in main.js through data-action.
 
-import { esc, mediaHtml, itemTitle, ideaText } from '../views.js';
+import { esc, mediaHtml, itemTitle, ideaText, LOADING_NOTE } from '../views.js';
 import { domainOf } from '../model.js';
 import { keptIdeas, ideaKindLabel } from '../ideas.js';
 import { quadrantOf } from '../grid.js';
@@ -86,11 +86,12 @@ function showFilter(show) {
   }).join('')}</div>`;
 }
 
-// opts: { show, context, contexts, extracted } — extracted: Map id -> extracted record.
-export function ideasScreen(items, { show = 'all', context = null, contexts = [], extracted = null } = {}) {
+// opts: { show, context, contexts, extracted, loading } — extracted: Map id -> extracted record;
+// loading is true while the first sync runs.
+export function ideasScreen(items, { show = 'all', context = null, contexts = [], extracted = null, loading = false } = {}) {
   const list = keptIdeas(items, { show, context });
   const filtered = show !== 'all' || context;
-  const empty = filtered
+  const empty = loading ? LOADING_NOTE : filtered
     ? '<p class="empty">Nothing here with this filter.</p>'
     : '<p class="empty">Keep an idea from the Inbox and it shows up here.</p>';
   return `

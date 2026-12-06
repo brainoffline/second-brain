@@ -2,7 +2,7 @@
 // sheet, the task sheet and the contexts editor.
 // Pure: state in, markup out. Events are wired in main.js through data-action.
 
-import { esc, ICONS, mediaHtml, itemTitle, whenLabel, reminderPicker, ideaText } from '../views.js';
+import { esc, ICONS, mediaHtml, itemTitle, whenLabel, reminderPicker, ideaText, LOADING_NOTE } from '../views.js';
 import { todayTasks, tasksByTimeframe, expiredTasks, openTasks, taskSourceIdea, TIMEFRAMES, TIMEFRAME_LABEL } from '../tasks.js';
 import { followUpsDue, waitingLabel, isWaiting } from '../waiting.js';
 import { letGoNudges, quadrantOf, gridItems, QUADRANTS } from '../grid.js';
@@ -97,8 +97,9 @@ export function taskRow(task, items, now, contexts) {
   </li>`;
 }
 
-// opts: { context, extracted, contexts } — contexts is the settings list (contextList).
-export function today(items, now, { context = null, contexts = [] } = {}) {
+// opts: { context, extracted, contexts, loading } — contexts is the settings list (contextList);
+// loading is true while the first sync runs.
+export function today(items, now, { context = null, contexts = [], loading = false } = {}) {
   const list = todayTasks(items, now, { context });
   return `
   ${nextCard(items, now)}
@@ -106,7 +107,7 @@ export function today(items, now, { context = null, contexts = [] } = {}) {
     <h2>Today</h2>
     ${list.length
       ? `<ul class="list">${list.map((t) => taskRow(t, items, now, contexts)).join('')}</ul>`
-      : '<p class="empty">Nothing for today. Capture something above.</p>'}
+      : loading ? LOADING_NOTE : '<p class="empty">Nothing for today. Capture something above.</p>'}
   </section>
   ${list.length ? `<button class="pick" data-action="pick">${ICONS.dice}<span>Pick one for me</span></button>` : ''}`;
 }
@@ -212,7 +213,7 @@ export function gridPicker(item) {
 }
 
 // opts: { context, contexts, mode: 'list' | 'grid', extracted, projectsHtml } — projectsHtml is the strip from views/projects.js.
-export function tasksScreen(items, now, { context = null, contexts = [], mode = 'list', extracted = null, projectsHtml = '' } = {}) {
+export function tasksScreen(items, now, { context = null, contexts = [], mode = 'list', extracted = null, projectsHtml = '', loading = false } = {}) {
   const top = `
   <div class="projects-strip" data-slot="projects">${projectsHtml}</div>
   ${contextFilter(context, contexts)}
@@ -224,7 +225,7 @@ export function tasksScreen(items, now, { context = null, contexts = [], mode = 
     group('Waiting', waiting, items, now, contexts),
     ...TIMEFRAMES.map((tf) => group(TIMEFRAME_LABEL[tf], groups[tf], items, now, contexts)),
   ].join('');
-  return `${top}${nextCard(items, now, { letGo: false })}${body || `<p class="empty">No open tasks${context ? ' here' : ''}.</p>`}`;
+  return `${top}${nextCard(items, now, { letGo: false })}${body || (loading ? LOADING_NOTE : `<p class="empty">No open tasks${context ? ' here' : ''}.</p>`)}`;
 }
 
 // ---------- task sheet ----------

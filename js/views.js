@@ -63,7 +63,17 @@ export const viewButton = (id) =>
 export const itemTitle = (item) =>
   esc(item.text) || `<span class="muted">${{ audio: 'Voice note', photo: 'Photo', drawing: 'Drawing' }[item.media?.type] ?? 'Untitled'}</span>`;
 
-export function header(theme, now, status) {
+// Shown in place of an empty list while the first OneDrive sync since opening the app runs.
+export const LOADING_NOTE = '<p class="empty loading-note">Loading from OneDrive…</p>';
+
+// A thin line with a few twinkling sparkles, under the header while a sync runs.
+function syncLine() {
+  const sparks = [1, 2, 3, 4].map((n) => `<span class="spark spark-${n}" aria-hidden="true">✦</span>`).join('');
+  return `<div class="sync-line" role="status"><span class="sr-only">Syncing with OneDrive</span><i class="sync-bar" aria-hidden="true"></i>${sparks}</div>`;
+}
+
+// opts: { syncing } — true while a sync is running.
+export function header(theme, now, status, { syncing = false } = {}) {
   return `
   <header class="hero">
     <div class="hero-art">${theme.svg}</div>
@@ -73,6 +83,7 @@ export function header(theme, now, status) {
     </div>
     <button class="hero-search" data-action="search-open" aria-label="Search">${ICONS.search}</button>
   </header>
+  ${syncing ? syncLine() : ''}
   ${status ? `<div class="status">${status}</div>` : ''}`;
 }
 
@@ -91,9 +102,11 @@ export const ideaText = (idea, extracted) =>
 const KIND_EMOJI = { Link: '🔗', Photo: '📷', 'Voice note': '🎙️', Drawing: '🎨', Idea: '💡' };
 
 // extracted: Map id -> extracted record (store.allExtracted()).
-export function inbox(items, extracted) {
+// opts: { loading } — true while the first sync runs, so an empty list says so.
+export function inbox(items, extracted, { loading = false } = {}) {
   const list = inboxIdeas(items);
   if (!list.length) {
+    if (loading) return `<section class="inbox-zero-note"><h2>Inbox</h2>${LOADING_NOTE}</section>`;
     return `<section class="inbox-zero-note"><h2>Inbox</h2><p class="empty"><b>Inbox zero 🎉</b> Nothing waiting. New captures land here.</p></section>`;
   }
   const n = list.length;

@@ -34,7 +34,7 @@ const app = document.getElementById('app');
 const overlay = document.getElementById('overlay');
 const toastEl = document.getElementById('toast');
 
-const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', ideasShow: 'all', ideasContext: null, searchQuery: '', searchFilters: {}, searchMore: false, searchFrom: 'today', searchFocus: false, authProblem: false, googleNeeded: false };
+const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', ideasShow: 'all', ideasContext: null, searchQuery: '', searchFilters: {}, searchMore: false, searchFrom: 'today', searchFocus: false, authProblem: false, googleNeeded: false, syncing: false, firstSyncDone: false };
 const cache = createIdbCache('secondbrain-cache');
 let store;
 let msAuth = null;
@@ -240,6 +240,31 @@ function statusLine() {
   return parts.join(' · ');
 }
 
+// While the first sync since opening runs, an empty list says "Loading from OneDrive…".
+const firstLoad = () => !state.firstSyncDone && Boolean(msAuth?.isSignedIn());
+
+// Rows for items that arrive after the screen is first drawn fade in once. The fade
+// survives a re-draw part-way through (it carries on from where it was) and then stops.
+const ARRIVE_MS = 600;
+let knownIds = null;
+const arriving = new Map();
+
+function markArrivals(all) {
+  const ids = all.map((i) => i.id);
+  const t = performance.now();
+  for (const id of model.newIds(knownIds, ids)) arriving.set(id, t);
+  knownIds = new Set(ids);
+  for (const [id, since] of arriving) {
+    const elapsed = t - since;
+    if (elapsed >= ARRIVE_MS) { arriving.delete(id); continue; }
+    const rows = new Set([...app.querySelectorAll(`main [data-id="${CSS.escape(id)}"]`)].map((el) => el.closest('li, .gchip')).filter(Boolean));
+    for (const row of rows) {
+      row.classList.add('arrive');
+      row.style.animationDelay = `${-Math.round(elapsed)}ms`;
+    }
+  }
+}
+
 let renderQueued = false;
 function render() {
   if (renderQueued) return;
@@ -248,11 +273,12 @@ function render() {
     renderQueued = false;
     const now = new Date();
     const all = items();
+    const loading = firstLoad();
     const view = {
-      today: () => taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()) }),
-      inbox: () => views.inbox(all, store.allExtracted()),
-      tasks: () => taskViews.tasksScreen(all, now, { context: state.tasksContext, contexts: contextList(settings()), mode: state.tasksMode, extracted: store.allExtracted(), projectsHtml: projectViews.projectStrip(all) }),
-      ideas: () => ideaViews.ideasScreen(all, { show: state.ideasShow, context: state.ideasContext, contexts: contextList(settings()), extracted: store.allExtracted() }),
+      today: () => taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()), loading }),
+      inbox: () => views.inbox(all, store.allExtracted(), { loading }),
+      tasks: () => taskViews.tasksScreen(all, now, { context: state.tasksContext, contexts: contextList(settings()), mode: state.tasksMode, extracted: store.allExtracted(), projectsHtml: projectViews.projectStrip(all), loading }),
+      ideas: () => ideaViews.ideasScreen(all, { show: state.ideasShow, context: state.ideasContext, contexts: contextList(settings()), extracted: store.allExtracted(), loading }),
       inspire: () => views.inspire(all),
       music: () => views.music(musicViewState()),
       search: () => searchViews.searchScreen({
@@ -262,9 +288,10 @@ function render() {
       }),
     }[state.view]();
     const typing = document.activeElement?.matches?.('[data-search-input]') ? document.activeElement : null;
-    app.innerHTML = `${views.header(theme, now, statusLine())}${['today', 'inbox'].includes(state.view) ? views.captureBar() : ''}<main>${view}</main>${views.bottomNav(state.view, all)}`;
+    app.innerHTML = `${views.header(theme, now, statusLine(), { syncing: state.syncing })}${['today', 'inbox'].includes(state.view) ? views.captureBar() : ''}<main>${view}</main>${views.bottomNav(state.view, all)}`;
     // The header animations restart with each re-draw; start them where they were.
     app.querySelector('.hero')?.style.setProperty('--hero-t', `${(performance.now() / 1000).toFixed(2)}s`);
+    markArrivals(all);
     resolveMedia(app);
     keepSearchFocus(typing);
     refreshProjectPage();
@@ -1617,7 +1644,31 @@ async function moveLocalMedia() {
   await cache.set('localMediaMoved', true);
 }
 
+// The loading line shows only for a sync that takes a moment, so quick
+// background syncs every minute don't flicker it.
+let syncsRunning = 0;
+let syncLineTimer = null;
+
+function syncStarted() {
+  syncsRunning += 1;
+  if (syncLineTimer || state.syncing || !msAuth?.isSignedIn()) return;
+  syncLineTimer = setTimeout(() => {
+    syncLineTimer = null;
+    if (syncsRunning) { state.syncing = true; render(); }
+  }, 250);
+}
+
+function syncEnded() {
+  syncsRunning = Math.max(0, syncsRunning - 1);
+  if (syncsRunning) return;
+  clearTimeout(syncLineTimer);
+  syncLineTimer = null;
+  state.syncing = false;
+  state.firstSyncDone = true;
+}
+
 async function syncNow() {
+  syncStarted();
   try {
     await store.sync();
     state.authProblem = false;
@@ -1625,6 +1676,8 @@ async function syncNow() {
     moveLocalMedia().catch(() => {});
   } catch (error) {
     if (error?.code === 'auth') state.authProblem = true;
+  } finally {
+    syncEnded();
   }
   // Housekeeping runs only after a sync attempt, so it never acts on a copy
   // that is about to be replaced by a newer one from another device.
