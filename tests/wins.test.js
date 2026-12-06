@@ -2,7 +2,7 @@ process.env.TZ = 'Europe/London';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { winsOn } from '../js/wins.js';
-import { newTask, completeTask, dropTask, reopenTask, todayTasks, tasksByTimeframe } from '../js/tasks.js';
+import { newTask, completeTask, dropTask, reopenTask, todayTasks, tasksByTimeframe, isExpired, expiredTasks } from '../js/tasks.js';
 import { newIdea, keepIdea, markIdeaDone, binIdea } from '../js/ideas.js';
 import { newCheckin } from '../js/checkin.js';
 import { shiftDay } from '../js/checkin.js';
@@ -53,7 +53,7 @@ test('newest first', () => {
   assert.equal(JSON.stringify(items), before);
 });
 
-test('reopenTask clears doneAt, keeps timeframe, bumps updatedAt', () => {
+test('reopenTask clears doneAt, keeps timeframe, restarts it, bumps updatedAt', () => {
   const made = at(2026, 12, 6, 9);
   const t = { ...task('r', made, 'week'), remindAt: null };
   const done = completeTask(t, at(2026, 12, 6, 10));
@@ -64,10 +64,20 @@ test('reopenTask clears doneAt, keeps timeframe, bumps updatedAt', () => {
   assert.equal(back.state, 'open');
   assert.equal(back.doneAt, null);
   assert.equal(back.timeframe, 'week');
-  assert.equal(back.timeframeSetAt, t.timeframeSetAt);
+  assert.equal(back.timeframeSetAt, now.toISOString());
   assert.equal(back.updatedAt, now.toISOString());
   assert.deepEqual(winsOn([back], '2026-12-06'), []);
   assert.deepEqual(tasksByTimeframe([back], now).week.map((x) => x.id), ['r']);
+});
+
+test('a today task done on an earlier day and reopened is not expired and is on Today', () => {
+  const done = completeTask(task('late', at(2026, 12, 4, 9)), at(2026, 12, 4, 18));
+  const now = at(2026, 12, 6, 10);
+  const back = reopenTask(done, now);
+  assert.equal(back.timeframe, 'today');
+  assert.equal(isExpired(back, now), false);
+  assert.deepEqual(expiredTasks([back], now), []);
+  assert.deepEqual(todayTasks([back], now).map((x) => x.id), ['late']);
 });
 
 test('done tasks stay out of open lists', () => {
