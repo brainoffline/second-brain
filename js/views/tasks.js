@@ -8,6 +8,8 @@ import { followUpsDue, waitingLabel, isWaiting } from '../waiting.js';
 import { letGoNudges, quadrantOf, gridItems, QUADRANTS } from '../grid.js';
 import { contextById } from '../contexts.js';
 import { ideaKindLabel } from '../ideas.js';
+import { winsOn } from '../wins.js';
+import { dayKey, dayLabel } from '../checkin.js';
 import { ideaMedia, contextChips, gridHtml, projectChips, waitChip, whenChips, urgencyChip } from './task-fields.js';
 
 const byTimeframeSetAt = (a, b) => (a.timeframeSetAt < b.timeframeSetAt ? -1 : a.timeframeSetAt > b.timeframeSetAt ? 1 : 0);
@@ -97,10 +99,11 @@ export function taskRow(task, items, now, contexts) {
   </li>`;
 }
 
-// opts: { context, extracted, contexts, loading } — contexts is the settings list (contextList);
-// loading is true while the first sync runs.
-export function today(items, now, { context = null, contexts = [], loading = false } = {}) {
+// opts: { context, extracted, contexts, loading, winsDay } — contexts is the settings list (contextList);
+// loading is true while the first sync runs; winsDay is the day the Wins section shows (default today).
+export function today(items, now, { context = null, contexts = [], loading = false, extracted = null, winsDay = null } = {}) {
   const list = todayTasks(items, now, { context });
+  const todayKey = dayKey(now);
   return `
   ${nextCard(items, now)}
   <section>
@@ -109,7 +112,55 @@ export function today(items, now, { context = null, contexts = [], loading = fal
       ? `<ul class="list">${list.map((t) => taskRow(t, items, now, contexts)).join('')}</ul>`
       : loading ? LOADING_NOTE : '<p class="empty">Nothing for today. Capture something above.</p>'}
   </section>
-  ${list.length ? `<button class="pick" data-action="pick">${ICONS.dice}<span>Pick one for me</span></button>` : ''}`;
+  ${list.length ? `<button class="pick" data-action="pick">${ICONS.dice}<span>Pick one for me</span></button>` : ''}
+  ${loading && !winsOn(items, winsDay ?? todayKey).length ? '' : winsSection(items, winsDay ?? todayKey, todayKey, extracted)}`;
+}
+
+// ---------- wins ----------
+
+const timeOf = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+// Done tasks and done ideas for `day`, newest first; ‹ › step days, › stops at today.
+// extracted: Map id -> extracted record, for ideas with no words of their own.
+export function winsSection(items, day, todayKey, extracted = null) {
+  const wins = winsOn(items, day);
+  const isToday = day === todayKey;
+  const heading = isToday ? `🏆 Wins today${wins.length ? ` · ${wins.length}` : ''}` : `🏆 Wins · ${dayLabel(day)}`;
+  const title = (w) => (w.kind === 'idea' ? esc(ideaText(w.item, extracted?.get(w.item.id))) || itemTitle(w.item) : itemTitle(w.item));
+  const rows = wins.map((w) => `
+    <li class="row win" data-id="${esc(w.item.id)}">
+      <span class="win-mark" aria-hidden="true">✓</span>
+      <button class="row-main" data-action="win-open" data-id="${esc(w.item.id)}">
+        <span class="row-title">${title(w)}</span>
+        <span class="row-meta"><time class="when" datetime="${esc(w.at)}">${esc(timeOf(w.at))}</time>${w.kind === 'idea' ? '<span class="when">Idea</span>' : ''}</span>
+      </button>
+    </li>`).join('');
+  return `
+  <section class="wins" aria-label="Wins">
+    <div class="wins-head">
+      <button class="wins-step" data-action="wins-day" data-step="-1" aria-label="Earlier day">‹</button>
+      <h2>${heading}</h2>
+      <button class="wins-step" data-action="wins-day" data-step="1" aria-label="Later day"${isToday ? ' disabled' : ''}>›</button>
+    </div>
+    ${wins.length
+      ? `<ul class="list">${rows}</ul>`
+      : `<p class="empty">${isToday ? 'Your first win is waiting' : 'No wins that day'}</p>`}
+  </section>`;
+}
+
+// A done task, opened from Wins: what it was, when, and the way back.
+export function doneTaskSheet(task) {
+  return `
+  <div class="sheet-body done-sheet" data-id="${esc(task.id)}">
+    <div class="card-label">Done${task.doneAt ? ` · ${esc(dayLabel(dayKey(new Date(task.doneAt))))} ${esc(timeOf(task.doneAt))}` : ''}</div>
+    <div class="pick-title">${itemTitle(task)}</div>
+    ${task.firstStep ? `<div class="pick-step">First: ${esc(task.firstStep)}</div>` : ''}
+    ${mediaHtml(task)}
+    <div class="actions">
+      <button type="button" class="btn" data-action="task-reopen" data-id="${esc(task.id)}">Not done after all</button>
+      <button type="button" class="btn btn-quiet" data-action="close">Close</button>
+    </div>
+  </div>`;
 }
 
 export function pickSheet(task) {

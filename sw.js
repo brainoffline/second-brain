@@ -2,7 +2,7 @@
 // soon as there is a connection), with a short wait before falling back to
 // the saved copy on a bad connection.
 
-const CACHE = 'secondbrain-shell-v17';
+const CACHE = 'secondbrain-shell-v18';
 const WAIT_MS = 4000;
 const SHELL = [
   './', 'index.html', 'styles.css', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',
@@ -22,7 +22,7 @@ const SHELL = [
   'js/ink-editor.js', 'js/ink.js', 'js/inspiration-seed.js', 'js/main.js', 'js/migrate.js', 'js/model.js', 'js/music.js',
   'js/page-art.js', 'js/page.js', 'js/player.js', 'js/projects.js', 'js/search.js', 'js/store.js', 'js/tasks.js', 'js/views.js',
   'js/views/checkin.js', 'js/views/grid-drag.js', 'js/views/ideas.js', 'js/views/process.js', 'js/views/projects.js', 'js/views/search.js',
-  'js/views/task-fields.js', 'js/views/tasks.js', 'js/views/viewer.js', 'js/waiting.js',
+  'js/views/task-fields.js', 'js/views/tasks.js', 'js/views/viewer.js', 'js/waiting.js', 'js/wins.js',
 ];
 
 self.addEventListener('install', (event) => {

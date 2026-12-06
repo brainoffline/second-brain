@@ -37,7 +37,7 @@ const app = document.getElementById('app');
 const overlay = document.getElementById('overlay');
 const toastEl = document.getElementById('toast');
 
-const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', ideasShow: 'all', ideasContext: null, searchQuery: '', searchFilters: {}, searchMore: false, searchFrom: 'today', searchFocus: false, authProblem: false, googleNeeded: false, syncing: false, firstSyncDone: false, syncedOnce: false, patternWeeks: 8, patternsToEnd: false };
+const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', ideasShow: 'all', ideasContext: null, searchQuery: '', searchFilters: {}, searchMore: false, searchFrom: 'today', searchFocus: false, authProblem: false, googleNeeded: false, syncing: false, firstSyncDone: false, syncedOnce: false, patternWeeks: 8, patternsToEnd: false, winsDay: null, winsDayOn: null };
 const cache = createIdbCache('secondbrain-cache');
 let store;
 let msAuth = null;
@@ -336,6 +336,21 @@ function markArrivals(all) {
   }
 }
 
+// The day the Wins section shows: an earlier day picked with ‹ ›, until the day changes.
+function winsDay(now) {
+  const todayKey = checkin.dayKey(now);
+  if (state.winsDayOn !== todayKey) { state.winsDay = null; state.winsDayOn = todayKey; }
+  return state.winsDay ?? todayKey;
+}
+
+// A done task opened from Wins.
+function openDoneTask(id) {
+  const task = store.get(id);
+  if (task?.kind !== 'task' || task.state !== 'done') return;
+  taskSheetState = null;
+  sheet.open(taskViews.doneTaskSheet(task));
+}
+
 let renderQueued = false;
 function render() {
   if (renderQueued) return;
@@ -346,7 +361,7 @@ function render() {
     const all = items();
     const loading = firstLoad();
     const view = {
-      today: () => todayCheckinCard(all, now, loading) + taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()), loading }),
+      today: () => todayCheckinCard(all, now, loading) + taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()), loading, winsDay: winsDay(now) }),
       inbox: () => views.inbox(all, store.allExtracted(), { loading }),
       tasks: () => taskViews.tasksScreen(all, now, { context: state.tasksContext, contexts: contextList(settings()), mode: state.tasksMode, extracted: store.allExtracted(), projectsHtml: projectViews.projectStrip(all), loading }),
       ideas: () => ideaViews.ideasScreen(all, { show: state.ideasShow, context: state.ideasContext, contexts: contextList(settings()), extracted: store.allExtracted(), loading }),
@@ -1650,6 +1665,26 @@ const actions = {
     releaseWaiters();
   },
   'sheet-close'() { commitTaskForm(); taskSheetState = null; sheet.close(); },
+  'wins-day'(el) {
+    const now = new Date();
+    const todayKey = checkin.dayKey(now);
+    const next = checkin.shiftDay(winsDay(now), Number(el.dataset.step));
+    state.winsDay = next >= todayKey ? null : next;
+    render();
+  },
+  'win-open'(el) {
+    const item = store.get(el.dataset.id);
+    if (item?.kind === 'idea') openIdeaSheet(item.id);
+    else if (item?.kind === 'task' && item.state === 'done') openDoneTask(item.id);
+    else if (item?.kind === 'task' && item.state === 'open') openTaskSheet(item.id);
+  },
+  'task-reopen'(el) {
+    const task = store.get(el.dataset.id);
+    if (task?.kind !== 'task' || task.state !== 'done') return;
+    saveTask(tasks.reopenTask(task, new Date()), task);
+    sheet.close();
+    toast('Back on your list');
+  },
   'checkin-open'() { openCheckin(checkin.dayKey(new Date())); },
   'checkin-day'(el) { openCheckin(el.dataset.day); },
   'checkin-skip'() {

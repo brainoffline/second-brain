@@ -95,10 +95,16 @@ const parseDay = (s) => s.split('-').map(Number);
 // The n local days ending with `today` (a Date or 'YYYY-MM-DD'), oldest first.
 // Built from calendar dates at noon, so DST changes never skip or repeat a day.
 export function daysBack(today, n) {
-  const [y, m, d] = typeof today === 'string' ? parseDay(today) : parseDay(dayKey(today));
+  const day = typeof today === 'string' ? today : dayKey(today);
   const out = [];
-  for (let i = n - 1; i >= 0; i--) out.push(dayKey(new Date(y, m - 1, d - i, 12)));
+  for (let i = n - 1; i >= 0; i--) out.push(shiftDay(day, -i));
   return out;
+}
+
+// The local day n days after `day` ('YYYY-MM-DD'; n may be negative), DST-safe the same way.
+export function shiftDay(day, n) {
+  const [y, m, d] = parseDay(day);
+  return dayKey(new Date(y, m - 1, d + n, 12));
 }
 
 // Feelings × days for the last `weeks` weeks, newest day last; blank cells are null.

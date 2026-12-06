@@ -72,6 +72,8 @@ export function editTask(task, patch, now) {
 }
 
 export const completeTask = (task, now) => touch(task, { state: 'done', doneAt: now.toISOString() }, now);
+// Not done after all: back to open in the same timeframe, as if never ticked.
+export const reopenTask = (task, now) => touch(task, { state: 'open', doneAt: null }, now);
 export const dropTask = (task, now) => touch(task, { state: 'dropped' }, now);
 
 const doable = (items) => items.filter((i) => isOpen(i) && !isWaiting(i, items));
