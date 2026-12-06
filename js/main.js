@@ -1691,27 +1691,45 @@ async function moveLocalMedia() {
   await cache.set('localMediaMoved', true);
 }
 
-// The loading line shows only for a sync that takes a moment, so quick
-// background syncs every minute don't flicker it.
-let syncsRunning = 0;
+// The loading line shows only for a sync that takes a moment (quick background
+// syncs every minute don't flicker it), and for at most 20 s per sync: nothing
+// times a sync out, so a hung one must not keep the line or "Loading from
+// OneDrive…" up for ever. Each running sync is known by its start time.
+const syncStarts = new Set();
 let syncLineTimer = null;
 
-function syncStarted() {
-  syncsRunning += 1;
-  if (syncLineTimer || state.syncing || !msAuth?.isSignedIn()) return;
-  syncLineTimer = setTimeout(() => {
-    syncLineTimer = null;
-    if (syncsRunning) { state.syncing = true; render(); }
-  }, 250);
+function signedInNow() {
+  try { return Boolean(msAuth?.isSignedIn()); } catch { return false; }
 }
 
-function syncEnded() {
-  syncsRunning = Math.max(0, syncsRunning - 1);
-  if (syncsRunning) return;
+function updateSyncLine() {
   clearTimeout(syncLineTimer);
   syncLineTimer = null;
-  state.syncing = false;
+  const { line, overdue, next } = model.syncDisplay(syncStarts, performance.now());
+  let changed = false;
+  if (overdue.length) {
+    // Past the cap: stop counting it (if it ever finishes, syncEnded is a no-op).
+    for (const start of overdue) syncStarts.delete(start);
+    if (!state.firstSyncDone) { state.firstSyncDone = true; changed = true; }
+  }
+  const show = line && signedInNow();
+  if (show !== state.syncing) { state.syncing = show; changed = true; }
+  if (next !== null) syncLineTimer = setTimeout(updateSyncLine, next);
+  if (changed) render();
+}
+
+function syncStarted() {
+  let start = performance.now();
+  while (syncStarts.has(start)) start += 0.001;
+  syncStarts.add(start);
+  updateSyncLine();
+  return start;
+}
+
+function syncEnded(start) {
+  syncStarts.delete(start);
   state.firstSyncDone = true;
+  updateSyncLine();
 }
 
 // OneDrive turned the sign-in down (its refresh tokens last 24 hours). Try
@@ -1732,21 +1750,21 @@ async function onAuthError() {
 }
 
 async function syncNow() {
-  syncStarted();
+  let started;
   try {
+    started = syncStarted();
     await store.sync();
     state.authProblem = false;
     processReminders();
     moveLocalMedia().catch(() => {});
   } catch (error) {
-    if (error?.code === 'auth') await onAuthError();
+    if (error?.code === 'auth') await onAuthError().catch(() => { state.authProblem = true; });
   } finally {
-    syncEnded();
+    try { syncEnded(started); } catch { /* the render below still runs */ }
   }
   // Housekeeping runs only after a sync attempt, so it never acts on a copy
   // that is about to be replaced by a newer one from another device.
-  housekeeping();
-  render();
+  try { housekeeping(); } finally { render(); }
 }
 
 // ---------- boot ----------

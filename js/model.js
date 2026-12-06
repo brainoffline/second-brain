@@ -110,3 +110,21 @@ export function newIds(prevIds, ids) {
   const before = prevIds instanceof Set ? prevIds : new Set(prevIds);
   return new Set([...ids].filter((id) => !before.has(id)));
 }
+
+// What the loading line should do, given when each running sync started.
+// The line shows for a sync that has run at least `delay` ms (so quick syncs
+// don't flicker it) and less than `cap` ms (so a sync that hangs can't keep it,
+// or "Loading from OneDrive…", up for ever). Returns { line, overdue, next }:
+// overdue lists the starts past the cap; next is ms until the answer can
+// change, or null.
+export function syncDisplay(starts, now, { delay = 250, cap = 20_000 } = {}) {
+  const list = [...starts];
+  const ages = list.map((t) => now - t);
+  const waits = ages.map((a) => (a < delay ? delay - a : a < cap ? cap - a : Infinity));
+  const next = Math.min(Infinity, ...waits);
+  return {
+    line: ages.some((a) => a >= delay && a < cap),
+    overdue: list.filter((_, i) => ages[i] >= cap),
+    next: next === Infinity ? null : next,
+  };
+}

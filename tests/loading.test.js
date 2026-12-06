@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { newIds } from '../js/model.js';
+import { newIds, syncDisplay } from '../js/model.js';
 import { header, inbox } from '../js/views.js';
 import { today, tasksScreen } from '../js/views/tasks.js';
 import { ideasScreen } from '../js/views/ideas.js';
@@ -51,4 +51,29 @@ test('empty lists keep their usual text once loaded', () => {
   for (const html of [today([], now), inbox([], null), tasksScreen([], now), ideasScreen([])]) {
     assert.doesNotMatch(html, /Loading from OneDrive/);
   }
+});
+
+test('syncDisplay: the line waits a moment, then shows while a sync runs', () => {
+  assert.deepEqual(syncDisplay([], 1000), { line: false, overdue: [], next: null });
+  assert.deepEqual(syncDisplay([1000], 1100), { line: false, overdue: [], next: 150 });
+  assert.deepEqual(syncDisplay([1000], 1250), { line: true, overdue: [], next: 19_750 });
+});
+
+test('syncDisplay: a sync running 20 s stops counting, even if it never ends', () => {
+  const d = syncDisplay([1000], 21_000);
+  assert.equal(d.line, false);
+  assert.deepEqual(d.overdue, [1000]);
+  assert.equal(d.next, null);
+});
+
+test('syncDisplay: a later sync shows the line again beside a hung one', () => {
+  const d = syncDisplay([1000, 60_000], 60_500);
+  assert.equal(d.line, true);
+  assert.deepEqual(d.overdue, [1000]);
+});
+
+test('syncDisplay does not change its input', () => {
+  const starts = new Set([1000]);
+  syncDisplay(starts, 50_000);
+  assert.deepEqual([...starts], [1000]);
 });
