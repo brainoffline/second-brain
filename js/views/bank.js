@@ -29,9 +29,10 @@ const dayTitle = (day, today) => (day === today ? 'Tonight' : esc(dayLabel(day))
 
 const lines = (s) => String(s ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
 
-function winBox(w) {
+// ticked: saved wins always; offered wins only on a new entry, so an edit never adds what was unticked.
+function winBox(w, ticked) {
   return `
-        <label class="bank-win"><input type="checkbox" name="win" checked data-text="${esc(w.text)}"${w.fromId ? ` data-from-id="${esc(w.fromId)}"` : ''}>
+        <label class="bank-win"><input type="checkbox" name="win"${ticked ? ' checked' : ''} data-text="${esc(w.text)}"${w.fromId ? ` data-from-id="${esc(w.fromId)}"` : ''}>
           <span>${esc(w.text)}</span></label>`;
 }
 
@@ -39,7 +40,8 @@ function winBox(w) {
 export function bankSheet(entry, { wins = [], today, saved = false }) {
   const kept = (entry.success ?? []).filter((s) => s.fromId);
   const own = (entry.success ?? []).filter((s) => !s.fromId).map((s) => s.text).join('\n');
-  const boxes = [...kept, ...wins.filter((w) => !kept.some((k) => k.fromId === w.fromId))].map(winBox).join('');
+  const offered = wins.filter((w) => !kept.some((k) => k.fromId === w.fromId));
+  const boxes = [...kept.map((w) => winBox(w, true)), ...offered.map((w) => winBox(w, !saved))].join('');
   return `
   <form class="sheet-body bank-sheet" data-form="bank" data-id="${esc(entry.id)}" data-day="${esc(entry.day)}" novalidate>
     <h2 class="ck-title">🏦 ${dayTitle(entry.day, today)}</h2>

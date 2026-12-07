@@ -126,3 +126,11 @@ test('pickReread favours entries with effort', () => {
   for (let i = 0; i < 1000; i++) if (pickReread(all, { rng: lcg })[1] === effort) hits++;
   assert.ok(hits > 250, `effort entry was second ${hits} times in 1000`);
 });
+
+test('a win done at 00:30 belongs to last night only, never to that day too', () => {
+  const t = done('late', at(2026, 12, 7, 0, 30));
+  assert.deepEqual(winsForBank([t], '2026-12-06').map((w) => w.fromId), ['late']);
+  assert.deepEqual(winsForBank([t], '2026-12-07'), []);
+  const evening = done('eve', at(2026, 12, 7, 19));
+  assert.deepEqual(winsForBank([t, evening], '2026-12-07').map((w) => w.fromId), ['eve']);
+});

@@ -65,13 +65,15 @@ export const bankFor = (items, day) => live(items).filter((e) => e.day === day).
 
 export const hasBank = (items) => items.some((i) => isBank(i) && !isEmptyBank(i));
 
-// The wins to offer for `day`: that day's, plus the next morning's before 04:00,
+// The wins to offer for `day`: that day's from 04:00 on, plus the next morning's before 04:00
+// (so each win belongs to exactly one bank day),
 // newest first, without any already banked in another live entry that day.
 export function winsForBank(items, day, { exceptId = null, titleOf = (i) => i.text ?? '' } = {}) {
   const banked = new Set(live(items).filter((e) => e.day === day && e.id !== exceptId)
     .flatMap((e) => e.success.map((s) => s.fromId).filter(Boolean)));
   const lateNight = winsOn(items, shiftDay(day, 1)).filter((w) => new Date(w.at).getHours() < NIGHT_ENDS);
-  return [...lateNight, ...winsOn(items, day)]
+  const sameDay = winsOn(items, day).filter((w) => new Date(w.at).getHours() >= NIGHT_ENDS);
+  return [...lateNight, ...sameDay]
     .filter((w) => !banked.has(w.item.id))
     .map((w) => ({ text: titleOf(w.item), fromId: w.item.id }));
 }

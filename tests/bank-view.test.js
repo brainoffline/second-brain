@@ -21,7 +21,7 @@ test('bankCard not banked offers Add to the bank, banked shows Banked today ✓ 
 
 test('bankSheet ticks wins and saved success items; Delete only when saved', () => {
   const e = entry({ success: [{ text: 'Saved win', fromId: 's' }, { text: 'Chips at the beach' }] });
-  const html = bankSheet(e, { wins: [{ text: 'Rang the dentist', fromId: 't' }], today: '2026-12-06', saved: true });
+  const html = bankSheet(e, { wins: [{ text: 'Rang the dentist', fromId: 't' }], today: '2026-12-06', saved: false });
   assert.match(html, /data-form="bank"/);
   for (const t of ['Saved win', 'Rang the dentist']) assert.match(html, new RegExp(`<input type="checkbox" name="win"[^>]*checked[^>]*>\\s*<span>${t}</span>`));
   assert.match(html, /data-from-id="t"/);
@@ -29,8 +29,8 @@ test('bankSheet ticks wins and saved success items; Delete only when saved', () 
   assert.match(html, /What did you try or push through\?/);
   assert.match(html, /What's a bit further along than yesterday\?/);
   assert.match(html, /data-action="bank-save"/);
-  assert.match(html, /data-action="bank-bin"/);
-  assert.doesNotMatch(bankSheet(e, { wins: [], today: '2026-12-06', saved: false }), /bank-bin/);
+  assert.doesNotMatch(html, /bank-bin/);
+  assert.match(bankSheet(e, { wins: [], today: '2026-12-06', saved: true }), /data-action="bank-bin"/);
 });
 
 test('bankSheet escapes user text', () => {
@@ -72,4 +72,13 @@ test('sheet titles: Tonight for the current bank day, the date for any other', (
   assert.match(other, /🏦 Sat 5 Dec</);
   assert.doesNotMatch(other, /Last night/);
   assert.match(bankDaySheet('2026-12-06', [], { today: '2026-12-06' }), /🏦 Tonight</);
+});
+
+test('editing a saved entry offers extra wins unticked, keeps saved wins ticked', () => {
+  const e = entry({ success: [{ text: 'Kept', fromId: 'k' }] });
+  const html = bankSheet(e, { wins: [{ text: 'Not this', fromId: 'n' }], today: '2026-12-06', saved: true });
+  assert.match(html, /<input type="checkbox" name="win" checked[^>]*data-from-id="k"/);
+  assert.match(html, /<input type="checkbox" name="win" data-text="Not this"[^>]*data-from-id="n"/);
+  const fresh = bankSheet(e, { wins: [{ text: 'Not this', fromId: 'n' }], today: '2026-12-06', saved: false });
+  assert.match(fresh, /<input type="checkbox" name="win" checked[^>]*data-from-id="n"/);
 });
