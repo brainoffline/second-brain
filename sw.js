@@ -21,7 +21,7 @@ const SHELL = [
   'js/celebrate/index.js', 'js/config.js', 'js/contexts.js', 'js/gcal.js', 'js/grid.js', 'js/idb.js', 'js/ideas.js', 'js/image-edit.js',
   'js/ink-editor.js', 'js/ink.js', 'js/inspiration-seed.js', 'js/main.js', 'js/migrate.js', 'js/model.js', 'js/music.js',
   'js/page-art.js', 'js/page.js', 'js/player.js', 'js/projects.js', 'js/search.js', 'js/store.js', 'js/tasks.js', 'js/views.js',
-  'js/views/checkin.js', 'js/views/grid-drag.js', 'js/views/ideas.js', 'js/views/process.js', 'js/views/projects.js', 'js/views/search.js',
+  'js/views/bank.js', 'js/views/checkin.js', 'js/views/grid-drag.js', 'js/views/ideas.js', 'js/views/process.js', 'js/views/projects.js', 'js/views/search.js',
   'js/views/task-fields.js', 'js/views/tasks.js', 'js/views/viewer.js', 'js/waiting.js', 'js/wins.js',
 ];
 
