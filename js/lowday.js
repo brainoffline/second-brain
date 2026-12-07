@@ -7,6 +7,8 @@ let memory = null;
 const valid = (v, day) => v && v.day === day && typeof v.low === 'boolean';
 
 export function readLowDay(storage, day) {
+  // This session's answer wins: a write that failed (storage full) never reached storage.
+  if (valid(memory, day)) return memory.low;
   let stored;
   try { stored = JSON.parse(storage.getItem(KEY) ?? 'null'); } catch (e) {
     if (e instanceof SyntaxError) return null;
