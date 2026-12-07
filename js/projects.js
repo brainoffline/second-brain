@@ -10,7 +10,11 @@ export function newProject({ name, emoji = '📁', goal = '' }, now, id) {
 
 export function editProject(project, patch, now) {
   const own = Object.fromEntries(EDITABLE.filter((k) => k in patch).map((k) => [k, patch[k]]));
-  return { ...project, ...own, updatedAt: now.toISOString() };
+  const next = { ...project, ...own, updatedAt: now.toISOString() };
+  // When it was finished: set on reaching done, cleared on leaving it.
+  if (next.status === 'done' && project.status !== 'done') next.doneAt = now.toISOString();
+  if (next.status !== 'done' && project.status === 'done') next.doneAt = null;
+  return next;
 }
 
 export const projectTasks = (project, items) =>
