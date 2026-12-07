@@ -31,7 +31,7 @@ test('menuScreen orders sections and folds Earlier', () => {
   assert.ok(order.every((i, k) => i >= 0 && (k === 0 || i > order[k - 1])), String(order));
   assert.match(html, /<details[^>]*>\s*<summary>Earlier<\/summary>/);
   assert.match(html, /data-action="win-add"[^>]*>\+ Add a win</);
-  assert.match(html, /data-action="win-open" data-id="w\d+"/);
+  assert.match(html, /data-action="menu-win-open" data-id="w\d+"/);
   assert.match(html, /Dec 2026/);
 });
 
@@ -66,7 +66,7 @@ test('winSheet Delete only when saved; project select lists active projects', ()
 test('promoteButton add vs open', () => {
   assert.match(promoteButton(undefined, { kind: 'task', id: 't1' }), /data-action="win-promote" data-kind="task" data-id="t1"[^>]*>⭐ Add to Winning Menu</);
   const w = win({ text: 'x' });
-  assert.match(promoteButton(w, { kind: 'task', id: 't1' }), new RegExp(`data-action="win-open" data-id="${w.id}"[^>]*>⭐ On your Winning Menu<`));
+  assert.match(promoteButton(w, { kind: 'task', id: 't1' }), new RegExp(`data-action="menu-win-open" data-id="${w.id}"[^>]*>⭐ On your Winning Menu<`));
 });
 
 test('readWinsSheet lists project wins then biggest', () => {
@@ -74,7 +74,7 @@ test('readWinsSheet lists project wins then biggest', () => {
   const html = readWinsSheet({ project: p, wins: [win({ text: 'Movers booked' })], biggest: [win({ text: 'Got the job', biggest: true })] });
   assert.ok(html.indexOf('Movers booked') < html.indexOf('Got the job'));
   assert.match(html, /data-action="close"[^>]*>Back to it</);
-  assert.doesNotMatch(html, /win-open|win-bin/);
+  assert.doesNotMatch(html, /menu-win-open|win-bin/);
 });
 
 test('biggestBlock is empty with none', () => {
@@ -152,4 +152,14 @@ test('stillWantCard shows the reread line with only Biggest wins', () => {
   const ctxv = { contexts: DEFAULT_CONTEXTS };
   assert.match(today([stale, win({ text: 'Got the job', biggest: true })], now, ctxv), /Still want this\?[\s\S]*bank-reread/);
   assert.doesNotMatch(today([stale, win({ text: 'small' })], now, ctxv), /bank-reread/);
+});
+
+test('menuScreen has a back arrow', () => {
+  assert.match(menuScreen([], now), /class="search-back" data-action="menu-close" aria-label="Back"/);
+});
+
+test('winSheet keeps a linked project that is no longer active', () => {
+  const done = editProject(newProject({ name: 'House move' }, now, 'p9'), { status: 'done' }, now);
+  const w = win({ text: 'House move', projectId: 'p9' });
+  assert.match(winSheet(w, { projects: [], linked: done, saved: false }), /<option value="p9" selected>House move<\/option>/);
 });

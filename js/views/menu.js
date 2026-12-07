@@ -23,7 +23,7 @@ export const menuCard = () => `
 
 function winRow(w) {
   return `
-      <li><button type="button" class="row win-row" data-action="win-open" data-id="${esc(w.id)}">
+      <li><button type="button" class="row win-row" data-action="menu-win-open" data-id="${esc(w.id)}">
         <span class="row-main"><span class="row-title">${esc(w.text)}</span></span>
         ${w.when ? `<span class="when">${esc(whenLabel(w.when))}</span>` : ''}
       </button></li>`;
@@ -49,6 +49,7 @@ export function menuScreen(items, now) {
   return `
   <section class="menu-screen">
     <div class="menu-head">
+      <button type="button" class="search-back" data-action="menu-close" aria-label="Back">←</button>
       <h2>🏆 Winning Menu</h2>
       <button type="button" class="btn" data-action="win-add">+ Add a win</button>
     </div>
@@ -56,10 +57,12 @@ export function menuScreen(items, now) {
   </section>`;
 }
 
-// opts: { projects — active projects for the goal picker, saved — already in the store }.
-export function winSheet(w, { projects = [], saved = false } = {}) {
+// opts: { projects — active projects for the goal picker, linked — the win's own project even if
+// finished (so saving never drops the link), saved — already in the store }.
+export function winSheet(w, { projects = [], linked = null, saved = false } = {}) {
+  const choices = linked && !projects.some((p) => p.id === linked.id) ? [...projects, linked] : projects;
   const options = [`<option value=""${w.projectId ? '' : ' selected'}>None</option>`,
-    ...projects.map((p) => `<option value="${esc(p.id)}"${p.id === w.projectId ? ' selected' : ''}>${esc(p.name)}</option>`)].join('');
+    ...choices.map((p) => `<option value="${esc(p.id)}"${p.id === w.projectId ? ' selected' : ''}>${esc(p.name)}</option>`)].join('');
   return `
   <form class="sheet-body win-sheet" data-form="win" data-id="${esc(w.id)}" novalidate>
     <h2 class="ck-title">🏆 ${saved ? 'Your win' : 'Add a win'}</h2>
@@ -108,7 +111,7 @@ export function readWinsSheet({ project, wins = [], biggest = [] }) {
 
 export function promoteButton(existing, { kind, id }) {
   return existing
-    ? `<button type="button" class="btn win-promote" data-action="win-open" data-id="${esc(existing.id)}">⭐ On your Winning Menu</button>`
+    ? `<button type="button" class="btn win-promote" data-action="menu-win-open" data-id="${esc(existing.id)}">⭐ On your Winning Menu</button>`
     : `<button type="button" class="btn win-promote" data-action="win-promote" data-kind="${esc(kind)}" data-id="${esc(id)}">⭐ Add to Winning Menu</button>`;
 }
 

@@ -7,8 +7,9 @@ import { localDay } from './model.js';
 import { isEmpty } from './checkin.js';
 import { isBank, isEmptyBank } from './bank.js';
 import { isSetback, isEmptySetback, isSystem, currentVersion } from './stop.js';
+import { isWin } from './menu.js';
 
-export const GROUPS = ['idea', 'link', 'task', 'project', 'inspiration', 'checkin', 'bank', 'setback', 'system'];
+export const GROUPS = ['idea', 'link', 'task', 'project', 'inspiration', 'checkin', 'bank', 'setback', 'system', 'win'];
 
 export const fold = (text) => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
@@ -29,6 +30,7 @@ export function searchText(item, ctx) {
     const sys = item.systemId && itemsById?.get(item.systemId);
     if (isSystem(sys)) parts.push(currentVersion(sys).text);
   }
+  if (item.kind === 'win') parts.push(item.note);
   if (item.kind === 'system') parts.push(...(item.versions ?? []).flatMap((v) => [v.text, v.learned]));
   parts.push(...extractedText(extracted?.get(item.id)));
   if (item.sourceIdeaId) {
@@ -64,6 +66,7 @@ function groupOf(item) {
     case 'bank': return isBank(item) && !isEmptyBank(item) ? 'bank' : null;
     case 'setback': return isSetback(item) && !isEmptySetback(item) ? 'setback' : null;
     case 'system': return isSystem(item) ? 'system' : null;
+    case 'win': return isWin(item) ? 'win' : null;
     default: return null;
   }
 }

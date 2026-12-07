@@ -1921,3 +1921,17 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 .system-versions li { margin-bottom: 6px; }
 .setback-story { margin-top: 12px; }
 .setback-story summary { cursor: pointer; }
+
+/* ---------- Winning Menu ---------- */
+.menu-card { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; margin: 0 0 12px; cursor: pointer; font: inherit; color: inherit; }
+.menu-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.menu-head h2 { flex: 1; margin: 0; }
+.menu-screen h3 { margin: 16px 0 6px; }
+.menu-screen h4 { margin: 10px 0 4px; font-weight: 600; }
+.menu-earlier summary { cursor: pointer; margin: 16px 0 6px; font-weight: 600; }
+.menu-start p { margin: 0 0 8px; }
+.win-start input[name="start"] { display: block; width: 100%; margin: 0 0 8px; }
+.win-read { padding-left: 20px; margin: 4px 0 0; }
+.win-read li { margin-bottom: 4px; }
+.project-wins { margin: 8px 0; align-items: center; gap: 12px; }
+.biggest-block { margin-bottom: 12px; }

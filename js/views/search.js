@@ -9,9 +9,10 @@ import { TIMEFRAMES, TIMEFRAME_LABEL } from '../tasks.js';
 import { fold, highlight } from '../search.js';
 import { contextFilter } from './tasks.js';
 import { dayLabel, entryTime } from '../checkin.js';
+import { whenLabel } from './menu.js';
 
-const KINDS = [['', 'All'], ['idea', 'Ideas'], ['link', 'Links'], ['task', 'Tasks'], ['project', 'Projects'], ['inspiration', 'Inspiration'], ['checkin', 'Moods'], ['bank', 'Bank'], ['system', 'Systems']];
-const ORDER = [['task', 'Tasks'], ['project', 'Projects'], ['idea', 'Ideas'], ['link', 'Links'], ['inspiration', 'Inspiration'], ['checkin', 'Mood'], ['bank', 'Bank'], ['system', 'Systems'], ['setback', 'Setbacks']];
+const KINDS = [['', 'All'], ['idea', 'Ideas'], ['link', 'Links'], ['task', 'Tasks'], ['project', 'Projects'], ['inspiration', 'Inspiration'], ['checkin', 'Moods'], ['bank', 'Bank'], ['system', 'Systems'], ['win', 'Winning Menu']];
+const ORDER = [['task', 'Tasks'], ['project', 'Projects'], ['idea', 'Ideas'], ['link', 'Links'], ['inspiration', 'Inspiration'], ['checkin', 'Mood'], ['bank', 'Bank'], ['system', 'Systems'], ['setback', 'Setbacks'], ['win', 'Winning Menu']];
 const KIND_EMOJI = { Link: '🔗', Photo: '📷', 'Voice note': '🎙️', Drawing: '🎨', Idea: '💡' };
 const PER_GROUP = 30;
 
@@ -110,6 +111,8 @@ function rowParts(item, extracted) {
       return { badge: '🏦', title: dayLabel(item.day), sub: 'Confidence Bank' };
     case 'setback':
       return { badge: '🛑', title: dayLabel(item.day), sub: 'Setback' };
+    case 'win':
+      return { badge: '🏆', title: item.text, sub: whenLabel(item.when) || 'Winning Menu' };
     case 'system': {
       const v = item.versions[item.versions.length - 1];
       return { badge: '🛠', title: v.text, sub: `v${v.n}` };

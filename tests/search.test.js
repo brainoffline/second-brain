@@ -257,3 +257,16 @@ test('setbacks are never listed without words to match: no chip, no date-only li
   const html = searchResults({ ...Object.fromEntries(['idea','link','task','project','inspiration','checkin','bank','system'].map((g) => [g, []])), setback: [s] }, 'dentist', { items: [s], searching: true });
   assert.doesNotMatch(html.replace(/<[^>]*>/g, ' '), /Setbacks\s+1/);
 });
+
+import { newWin, binWin } from '../js/menu.js';
+const aWin = (fields, id) => ({ ...newWin(fields, day(4), { rand: () => 0 }), id });
+
+test('search finds a win by its text and note', () => {
+  const w = aWin({ text: 'Got the job at the library', note: 'first interview in years' }, 'wn1');
+  assert.deepEqual(ids(run([w], 'library')), { win: ['wn1'] });
+  assert.deepEqual(ids(run([w], 'interview')), { win: ['wn1'] });
+});
+
+test('binned wins are left out', () => {
+  assert.deepEqual(ids(run([binWin(aWin({ text: 'library job' }, 'wn2'), day(5))], 'library')), {});
+});

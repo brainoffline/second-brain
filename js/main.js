@@ -18,6 +18,8 @@ import * as bank from './bank.js';
 import * as bankViews from './views/bank.js';
 import * as stop from './stop.js';
 import * as stopViews from './views/stop.js';
+import * as menu from './menu.js';
+import * as menuViews from './views/menu.js';
 import { buildIndex, search } from './search.js';
 import * as tasks from './tasks.js';
 import * as ideas from './ideas.js';
@@ -355,7 +357,7 @@ function openDoneTask(id) {
   const task = store.get(id);
   if (task?.kind !== 'task' || task.state !== 'done') return;
   taskSheetState = null;
-  sheet.open(taskViews.doneTaskSheet(task));
+  sheet.open(taskViews.doneTaskSheet(task, { existing: menu.winFrom(items(), 'task', task.id) }));
 }
 
 let renderQueued = false;
@@ -369,12 +371,13 @@ function render() {
     const all = items();
     const loading = firstLoad();
     const view = {
-      today: () => todayBankCard(all, now, loading) + todayCheckinCard(all, now, loading) + taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()), loading, winsDay: winsDay(now), hasBank: bank.hasBank(all) }),
+      today: () => todayBankCard(all, now, loading) + todayCheckinCard(all, now, loading) + taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()), loading, winsDay: winsDay(now), hasBank: bank.hasBank(all) || menu.hasBiggest(all) }),
       inbox: () => views.inbox(all, store.allExtracted(), { loading }),
       tasks: () => taskViews.tasksScreen(all, now, { context: state.tasksContext, contexts: contextList(settings()), mode: state.tasksMode, extracted: store.allExtracted(), projectsHtml: projectViews.projectStrip(all), loading }),
       ideas: () => ideaViews.ideasScreen(all, { show: state.ideasShow, context: state.ideasContext, contexts: contextList(settings()), extracted: store.allExtracted(), loading }),
       inspire: () => views.inspire(all),
       music: () => views.music(musicViewState()),
+      menu: () => menuViews.menuScreen(all, now),
       patterns: () => checkinViews.patternsScreen(all, checkin.dayKey(now), { weeks: state.patternWeeks, dietOptions: dietOptions() }),
       search: () => searchViews.searchScreen({
         query: state.searchQuery, filters: state.searchFilters, contexts: contextList(settings()),
@@ -1186,7 +1189,7 @@ function saveProjectForm(form, project) {
   sheet.close(); // returns to the project page
   if (projectJustFinished(project, next)) {
     celebrator.finale();
-    toast('Project done. Well done!');
+    toast('Project done. Well done! Add it to your Winning Menu below.');
   }
 }
 
@@ -1458,15 +1461,51 @@ function systemWorking(sys, now) {
   openNewBank(null, null, { progress: `System working: ${stop.currentVersion(sys).text}` });
 }
 
+// ---------- Winning Menu ----------
+
+// The win being written: { draft, saved }. Nothing is saved until Save.
+let winState = null;
+let menuFrom = 'today';
+
+function openMenu() {
+  if (state.view !== 'menu') menuFrom = state.view;
+  sheet.close();
+  state.view = 'menu';
+  window.scrollTo(0, 0);
+  render();
+}
+
+function showWin() {
+  if (!winState) return;
+  const linked = winState.draft.projectId ? store.get(winState.draft.projectId) : null;
+  const body = sheet.open(menuViews.winSheet(winState.draft, { projects: activeProjects(items()), linked: linked?.kind === 'project' ? linked : null, saved: winState.saved }), null, winState.back);
+  body.querySelector('form').addEventListener('submit', (event) => event.preventDefault());
+}
+
+function openWin(id, back = null) {
+  const w = store.get(id);
+  if (!menu.isWin(w)) return;
+  winState = { draft: w, saved: true, back };
+  showWin();
+}
+
+function openNewWin(draft, back = null) {
+  winState = { draft, saved: false, back };
+  showWin();
+}
+
 // Rereading: { shown: ids already shown this time, back: returns to the task it was opened from }.
 let rereadState = null;
 
 function showReread() {
   if (!rereadState) return;
+  const first = !rereadState.shown.length;
   const picked = bank.pickReread(items(), { shown: rereadState.shown });
   rereadState.shown.push(...picked.map((e) => e.id));
   const more = items().some((i) => bank.isBank(i) && !bank.isEmptyBank(i) && !rereadState.shown.includes(i.id));
-  const body = sheet.open(bankViews.rereadSheet(picked, { more }), null, rereadState.back);
+  // Biggest wins lead the first page only; More pages through bank entries.
+  const biggest = first ? menu.pickBiggest(items()) : [];
+  const body = sheet.open(bankViews.rereadSheet(picked, { more, biggest }), null, rereadState.back);
   body.scrollTop = 0;
 }
 
@@ -1485,7 +1524,7 @@ function openReread(el) {
     const id = pick.querySelector('[data-action="task-done"]')?.dataset.id;
     back = () => {
       const task = store.get(id);
-      if (task?.state === 'open') sheet.open(taskViews.pickSheet(task, { hasBank: bank.hasBank(items()) }));
+      if (task?.state === 'open') sheet.open(taskViews.pickSheet(task, { hasBank: bank.hasBank(items()) || menu.hasBiggest(items()) }));
     };
   }
   rereadState = { shown: [], back };
@@ -1677,6 +1716,7 @@ const actions = {
     if (checkin.isEntry(item)) openEntry(item.id);
     else if (bank.isBank(item)) openBank(item.id);
     else if (stop.isSetback(item)) openSetback(item.id);
+    else if (menu.isWin(item)) openWin(item.id);
     else if (stop.isSystem(item)) openSystem(item.id);
     else if (item?.kind === 'idea') openIdeaSheet(item.id);
     else if (item?.kind === 'project') openProject(item.id);
@@ -1914,6 +1954,59 @@ const actions = {
   },
   'bank-day'() { openBankDay(bank.bankDay(new Date())); },
   'bank-reread'(el) { openReread(el); },
+  'menu-open'() { openMenu(); },
+  'menu-close'() { state.view = menuFrom === 'menu' ? 'today' : menuFrom; window.scrollTo(0, 0); render(); },
+  'win-add'() { openNewWin(menu.newWin({}, new Date())); },
+  'menu-win-open'(el) {
+    const page = el.closest('.project-page');
+    openWin(el.dataset.id, page ? () => openProject(page.dataset.id) : null);
+  },
+  'win-promote'(el) {
+    const source = store.get(el.dataset.id);
+    if (!source) return;
+    const existing = menu.winFrom(items(), el.dataset.kind, source.id);
+    // From a project page, closing the win goes back to that project.
+    const back = el.closest('.project-page') ? () => openProject(source.id) : null;
+    if (existing) openWin(existing.id, back);
+    else openNewWin(menu.promoteDraft(source, new Date()), back);
+  },
+  'win-save'() {
+    const form = overlay.querySelector('form.win-sheet');
+    if (!form || !winState) return;
+    const next = menu.editWin(winState.draft, {
+      text: form.text.value, when: form.when.value, biggest: form.biggest.checked, projectId: form.projectId.value, note: form.note.value,
+    }, new Date());
+    if (menu.isWin(next) || winState.saved) save(next);
+    winState = null;
+    sheet.close();
+    render();
+  },
+  'win-bin'() {
+    const w = winState && store.get(winState.draft.id);
+    if (!menu.isWin(w) || !window.confirm('Take this off your Winning Menu?')) return;
+    save(menu.binWin(w, new Date()));
+    winState = null;
+    sheet.close();
+    render();
+  },
+  'win-start'() {
+    const body = sheet.open(menuViews.startSheet());
+    body.querySelector('form').addEventListener('submit', (event) => event.preventDefault());
+  },
+  'win-start-save'() {
+    const now = new Date();
+    for (const input of overlay.querySelectorAll('form.win-start input[name="start"]')) {
+      if (input.value.trim()) save(menu.newWin({ text: input.value }, now));
+    }
+    sheet.close();
+    render();
+  },
+  'win-read'(el) {
+    const project = store.get(el.dataset.id);
+    if (project?.kind !== 'project') return;
+    const all = items();
+    sheet.open(menuViews.readWinsSheet({ project, wins: menu.projectWins(all, project.id), biggest: menu.menuSections(all, new Date()).biggest }), null, () => openProject(project.id));
+  },
   'stop-open'(el) { openStop(el.dataset.task ?? null); },
   'stop-next'() { stopStep(1); },
   'stop-skip'() { stopStep(1); },
@@ -2173,7 +2266,7 @@ const actions = {
   pick(el) {
     const item = tasks.pickOne(items(), new Date(), Math.random, el.dataset.not ?? null);
     if (!item) { toast('Nothing to pick from yet'); return; }
-    sheet.open(taskViews.pickSheet(item, { hasBank: bank.hasBank(items()) }));
+    sheet.open(taskViews.pickSheet(item, { hasBank: bank.hasBank(items()) || menu.hasBiggest(items()) }));
   },
   async 'ms-signin'() {
     if (!msAuth) return;
