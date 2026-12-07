@@ -10,7 +10,7 @@ import { fold, highlight } from '../search.js';
 import { contextFilter } from './tasks.js';
 import { dayLabel, entryTime } from '../checkin.js';
 
-const KINDS = [['', 'All'], ['idea', 'Ideas'], ['link', 'Links'], ['task', 'Tasks'], ['project', 'Projects'], ['inspiration', 'Inspiration'], ['checkin', 'Moods'], ['bank', 'Bank'], ['setback', 'Setbacks'], ['system', 'Systems']];
+const KINDS = [['', 'All'], ['idea', 'Ideas'], ['link', 'Links'], ['task', 'Tasks'], ['project', 'Projects'], ['inspiration', 'Inspiration'], ['checkin', 'Moods'], ['bank', 'Bank'], ['system', 'Systems']];
 const ORDER = [['task', 'Tasks'], ['project', 'Projects'], ['idea', 'Ideas'], ['link', 'Links'], ['inspiration', 'Inspiration'], ['checkin', 'Mood'], ['bank', 'Bank'], ['system', 'Systems'], ['setback', 'Setbacks']];
 const KIND_EMOJI = { Link: '🔗', Photo: '📷', 'Voice note': '🎙️', Drawing: '🎨', Idea: '💡' };
 const PER_GROUP = 30;
@@ -147,7 +147,7 @@ export function searchResults(results, query, { extracted = null, items = [], se
     const more = list.length - PER_GROUP;
     return `
     <section class="tf-group search-group">
-      <h2>${label} <span class="count">${list.length}</span></h2>
+      <h2>${label}${g === 'setback' ? '' : ` <span class="count">${list.length}</span>`}</h2>
       <ul class="list">${list.slice(0, PER_GROUP).map((i) => hitRow(i, query, ctx)).join('')}</ul>
       ${more > 0 ? `<p class="search-count">${more} more. Add a word or a filter to narrow it down.</p>` : ''}
     </section>`;

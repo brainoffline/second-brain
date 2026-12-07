@@ -130,3 +130,21 @@ test('user text is escaped', () => {
   assert.doesNotMatch(setbackSheet(draft({ facts: '<i>f</i>' }), { system: null }), /<i>f/);
   assert.doesNotMatch(stopSheet(draft({ story: '<i>s</i>' }), opts()), /<i>s/);
 });
+
+import { stopFocus } from '../js/views/stop.js';
+
+test('a check task whose system is gone never offers Stop the story', () => {
+  const s = sys('keys in the bowl');
+  const check = newCheckTask(s, new Date(2026, 10, 1, 10), 'chk');
+  const html = stillWantCard(check, now, { system: null });
+  assert.match(html, /Still want this\?/);
+  assert.doesNotMatch(html, /stop-open/);
+});
+
+test('stopFocus: a text box on writing steps, nothing on the obstacle step', () => {
+  assert.equal(stopFocus('story'), 'textarea[name="story"]');
+  assert.equal(stopFocus('facts'), 'textarea[name="facts"]');
+  assert.equal(stopFocus('obstacle'), null);
+  assert.equal(stopFocus('system'), 'textarea[name="systemText"]');
+  assert.equal(stopFocus('friend'), 'textarea[name="friend"]');
+});

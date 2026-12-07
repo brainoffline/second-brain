@@ -247,3 +247,13 @@ test('binned setbacks and systems are left out', () => {
   const y = binSystem(system('dentist reminder', 'sy2'), day(5));
   assert.deepEqual(ids(run([s, y], 'dentist')), {});
 });
+
+
+test('setbacks are never listed without words to match: no chip, no date-only list, no count', () => {
+  const s = setback({ facts: 'missed the dentist call' }, 'sb9');
+  assert.deepEqual(ids(run([s], '', { kind: 'setback' })), {});
+  assert.deepEqual(ids(run([s], '', { from: '2026-12-01', to: '2026-12-31' })), {});
+  assert.deepEqual(ids(run([s], 'dentist')), { setback: ['sb9'] });
+  const html = searchResults({ ...Object.fromEntries(['idea','link','task','project','inspiration','checkin','bank','system'].map((g) => [g, []])), setback: [s] }, 'dentist', { items: [s], searching: true });
+  assert.doesNotMatch(html.replace(/<[^>]*>/g, ' '), /Setbacks\s+1/);
+});

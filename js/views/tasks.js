@@ -39,7 +39,7 @@ export function stillWantCard(task, now, { hasBank = false, system = null } = {}
       ['done', 'Done', ' btn-strong'],
     ])}
     ${rereadLink({ hasAny: hasBank })}
-    <button type="button" class="link stop-from-task" data-action="stop-open" data-task="${esc(task.id)}">Feeling bad about this one? Stop the story →</button>
+    ${task.checkSystemId ? '' : `<button type="button" class="link stop-from-task" data-action="stop-open" data-task="${esc(task.id)}">Feeling bad about this one? Stop the story →</button>`}
   </section>`;
 }
 

@@ -92,6 +92,8 @@ export function search(index, items, query, filters = {}) {
   for (const item of items) {
     const group = groupOf(item);
     if (!group) continue;
+    // Setbacks only ever turn up for words they contain: never listed, never totalled.
+    if (group === 'setback' && !want.length) continue;
     const text = index.get(item.id);
     if (text === undefined || !want.every((w) => text.includes(w))) continue;
     if (passes(item, group, filters, items)) out[group].push(item);

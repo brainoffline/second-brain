@@ -1370,10 +1370,10 @@ const STOP_STEPS = ['story', 'facts', 'obstacle', 'system', 'friend'];
 
 function openStop(taskId = null) {
   stopState = { draft: stop.newSetback(new Date(), { taskId }), step: 'story', choice: { kind: 'new', text: '' }, checkBack: false, allMatches: false };
-  showStop();
+  showStop({ focus: true });
 }
 
-function showStop() {
+function showStop({ focus = false } = {}) {
   if (!stopState) return;
   const { draft, step, choice, checkBack, allMatches } = stopState;
   const task = draft.taskId && store.get(draft.taskId);
@@ -1383,7 +1383,10 @@ function showStop() {
     nudge: stop.storyWords(draft.facts).length > 0,
     taskText: task?.text ?? '',
   });
-  const body = sheet.open(html);
+  // Paints in place when already open, so taps don't replay the sheet's entrance.
+  const shown = overlay.querySelector('.sheet > .stop-sheet')?.parentElement;
+  const body = shown ?? sheet.open(html);
+  if (shown) { body.innerHTML = html; body.scrollTop = 0; }
   const form = body.querySelector('form');
   form.addEventListener('submit', (event) => event.preventDefault());
   // The nudge follows the typing without repainting the sheet (keeps focus).
@@ -1391,7 +1394,10 @@ function showStop() {
     const line = form.querySelector('.stop-nudge');
     if (line) line.textContent = stop.storyWords(form.facts.value).length ? 'That sounds like the story. What actually happened?' : '';
   });
-  form.querySelector('textarea, input:not([type=checkbox])')?.focus({ preventScroll: true });
+  if (focus) {
+    const target = stopViews.stopFocus(step);
+    if (target) form.querySelector(target)?.focus({ preventScroll: true });
+  }
 }
 
 // Keeps what is typed on the current step in stopState.
@@ -1411,7 +1417,7 @@ function stopStep(delta) {
   readStopForm();
   const i = STOP_STEPS.indexOf(stopState.step) + delta;
   stopState.step = STOP_STEPS[Math.max(0, Math.min(STOP_STEPS.length - 1, i))];
-  showStop();
+  showStop({ focus: true });
 }
 
 function saveStop() {
@@ -1949,8 +1955,8 @@ const actions = {
       next = { ...next, checkTaskId: null };
       save(tasks.completeTask(check, now));
     }
-    const open = next.checkTaskId && store.get(next.checkTaskId);
-    if (form.checkBack.checked && !(open?.kind === 'task' && open.state === 'open')) {
+    const stillOpen = stop.openCheckTasks(items(), next.id).filter((t) => t.id !== check?.id);
+    if (form.checkBack.checked && !stillOpen.length) {
       const task = stop.newCheckTask(next, now, crypto.randomUUID());
       next = { ...next, checkTaskId: task.id };
       saveTask(task, null);

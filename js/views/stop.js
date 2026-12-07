@@ -14,6 +14,10 @@ export const stopLink = () => '<button type="button" class="link stop-link" data
 
 const STEPS = ['story', 'facts', 'obstacle', 'system', 'friend'];
 
+// Where focus goes when a step opens. None on the obstacle step: the chips are the
+// control there, and focusing a text box would bring the phone keyboard up over them.
+export const stopFocus = (step) => ({ story: 'textarea[name="story"]', facts: 'textarea[name="facts"]', system: 'textarea[name="systemText"]', friend: 'textarea[name="friend"]' }[step] ?? null);
+
 function stepStory(d) {
   return `
     <label class="field"><span class="field-label">What's your head telling you?</span>

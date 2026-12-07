@@ -183,3 +183,28 @@ test('setbacksFor lists live setbacks for a system, newest first', () => {
   const other = { ...a, id: 'd', systemId: 'x' };
   assert.deepEqual(setbacksFor([a, b, gone, other], 's').map((s) => s.id), ['b', 'a']);
 });
+
+import { reopenTask } from '../js/tasks.js';
+import { openCheckTasks } from '../js/stop.js';
+
+test('a check task reopened after Done is still found and dropped by rest and bin', () => {
+  const s = sys('keys in the bowl', ['memory'], at(2026, 12, 1));
+  const task = { ...newCheckTask(s, at(2026, 12, 1), 'chk'), checkSystemId: s.id };
+  const linked = { ...s, checkTaskId: 'chk' };
+  const doneTask = completeTask(task, at(2026, 12, 8));
+  const afterDone = checkDone(doneTask, task, [linked, task], at(2026, 12, 8));
+  assert.equal(afterDone.checkTaskId, null);
+  const reopened = reopenTask(doneTask, at(2026, 12, 9));
+  assert.deepEqual(openCheckTasks([afterDone, reopened], afterDone.id).map((t) => t.id), ['chk']);
+  const rested = systemChange(afterDone, 'rest', [afterDone, reopened], at(2026, 12, 10));
+  assert.deepEqual(rested.map((i) => i.state ?? i.status), ['resting', 'dropped']);
+  const second = { ...newCheckTask(s, at(2026, 12, 2), 'chk2'), checkSystemId: s.id };
+  assert.equal(systemChange(afterDone, 'bin', [afterDone, reopened, second], at(2026, 12, 10)).filter((i) => i.state === 'dropped').length, 2);
+});
+
+test('finishSetback adds no check task while an unlinked open one exists', () => {
+  const s = sys('keys in the bowl', ['memory'], at(2026, 12, 1));
+  const stray = { ...newCheckTask(s, at(2026, 12, 1), 'stray'), checkSystemId: s.id };
+  const out = finishSetback(filled({ facts: 'again', obstacles: ['memory'] }), { items: [s, stray], now: at(2026, 12, 7), choice: { kind: 'adjust', systemId: s.id, text: 'v2', learned: '' }, checkBack: true, taskId: 'new' });
+  assert.deepEqual(out.map((i) => i.kind), ['system', 'setback']);
+});

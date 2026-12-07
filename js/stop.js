@@ -110,10 +110,9 @@ export function newCheckTask(sys, now, id) {
   return { ...newTask({ text: `Check: ${currentVersion(sys).text}`, timeframe: 'week' }, now, id), checkSystemId: sys.id };
 }
 
-const openCheckTask = (sys, items) => {
-  const t = sys.checkTaskId && items.find((i) => i.id === sys.checkTaskId);
-  return t && t.kind === 'task' && t.state === 'open' ? t : null;
-};
+// Open check tasks for a system, found by their own link (checkTaskId on the system is only a hint
+// and goes stale when a done check task is reopened, or two devices each add one).
+export const openCheckTasks = (items, systemId) => items.filter((i) => i.kind === 'task' && i.state === 'open' && i.checkSystemId === systemId);
 
 // Everything a finished flow writes: [system?, setback, task?], or [] when there is nothing to keep.
 // choice: { kind: 'new', text } | { kind: 'adjust', systemId, text, learned } | { kind: 'none' }.
@@ -128,7 +127,7 @@ export function finishSetback(draft, { items, now, choice, checkBack = false, ta
   }
   const setback = editSetback(draft, { systemId: sys?.id ?? null }, now);
   if (!sys) return [setback];
-  if (checkBack && !openCheckTask(sys, items)) {
+  if (checkBack && !openCheckTasks(items, sys.id).length) {
     const task = newCheckTask(sys, now, taskId);
     return [{ ...sys, checkTaskId: task.id }, setback, task];
   }
@@ -146,6 +145,6 @@ export function checkDone(task, prevTask, items, now) {
 // Resting or deleting a system: the system, plus its open check task dropped.
 export function systemChange(sys, change, items, now) {
   const next = change === 'bin' ? binSystem(sys, now) : restSystem(sys, now);
-  const task = openCheckTask(sys, items);
-  return task ? [{ ...next, checkTaskId: null }, dropTask(task, now)] : [next];
+  const open = openCheckTasks(items, sys.id);
+  return open.length ? [{ ...next, checkTaskId: null }, ...open.map((t) => dropTask(t, now))] : [next];
 }
