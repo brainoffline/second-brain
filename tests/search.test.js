@@ -207,3 +207,20 @@ test('the screen keeps the query escaped and marks the chosen filters', () => {
   assert.match(html, /More filters \(1\)/);
   assert.match(html, /id="search-results"/);
 });
+
+import { newBank, editBank, binBank } from '../js/bank.js';
+const bankEntry = (patch, id) => ({ ...editBank(newBank(day(4), { rand: () => 0 }), patch, day(4)), id });
+
+test('search finds a bank entry by effort, progress and a success line; groups it as bank', () => {
+  const e = bankEntry({ effort: 'phoned the bank', progress: 'tax forms half done', success: [{ text: 'walked the dog', fromId: 'x' }] }, 'b1');
+  assert.deepEqual(ids(run([e], 'phoned')), { bank: ['b1'] });
+  assert.deepEqual(ids(run([e], 'tax forms')), { bank: ['b1'] });
+  assert.deepEqual(ids(run([e], 'dog')), { bank: ['b1'] });
+});
+
+test('search leaves out binned and empty bank entries', () => {
+  const gone = binBank(bankEntry({ effort: 'phoned' }, 'b2'), day(5));
+  const blank = bankEntry({}, 'b3');
+  assert.deepEqual(ids(run([gone, blank], 'phoned')), {});
+  assert.deepEqual(ids(run([gone, blank], '', { kind: 'bank' })), {});
+});

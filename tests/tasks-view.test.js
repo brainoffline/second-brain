@@ -182,3 +182,20 @@ test('a migrated task keeps showing its own photo, voice note or drawing', () =>
   assert.match(rows, /aria-label="Has a drawing"/);
   assert.doesNotMatch(tasksScreen([mk('plain', 'week')], now, ctx), /aria-label="Has a/);
 });
+
+import { newBank, editBank, binBank } from '../js/bank.js';
+import { pickSheet } from '../js/views/tasks.js';
+const banked = editBank(newBank(now, { rand: () => 0 }), { effort: 'kept going' }, now);
+const REREAD = /data-action="bank-reread"/;
+
+test('stillWantCard, pickSheet and taskSheet show the reread line only with a bank entry', () => {
+  const stale = { ...newTask({ text: 'ring the dentist', timeframe: 'today' }, new Date(2026, 10, 1, 10), 'st') };
+  assert.match(today([stale, banked], now, ctx), /Still want this\?[\s\S]*bank-reread/);
+  assert.doesNotMatch(today([stale], now, ctx), REREAD);
+  assert.doesNotMatch(today([stale, binBank(banked, now)], now, ctx), REREAD);
+  assert.match(pickSheet(stale, { hasBank: true }), REREAD);
+  assert.doesNotMatch(pickSheet(stale, { hasBank: false }), REREAD);
+  assert.doesNotMatch(pickSheet(stale), REREAD);
+  assert.match(taskSheet(stale, sheetCtx([stale, banked])), REREAD);
+  assert.doesNotMatch(taskSheet(stale, sheetCtx([stale])), REREAD);
+});

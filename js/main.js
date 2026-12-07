@@ -1355,6 +1355,40 @@ function openBank(id, back = null) {
   showBankSheet();
 }
 
+// Rereading: { shown: ids already shown this time, back: returns to the task it was opened from }.
+let rereadState = null;
+
+function showReread() {
+  if (!rereadState) return;
+  const picked = bank.pickReread(items(), { shown: rereadState.shown });
+  rereadState.shown.push(...picked.map((e) => e.id));
+  const more = items().some((i) => bank.isBank(i) && !bank.isEmptyBank(i) && !rereadState.shown.includes(i.id));
+  const body = sheet.open(bankViews.rereadSheet(picked, { more }), null, rereadState.back);
+  body.scrollTop = 0;
+}
+
+// From a task sheet or the pick sheet, closing the reread goes back to that task.
+function openReread(el) {
+  let back = null;
+  const taskForm = el.closest('form.task-sheet');
+  const pick = el.closest('.pick-body');
+  if (taskForm) {
+    commitTaskForm();
+    const { id } = taskForm.dataset;
+    const taskBack = taskSheetState?.back ?? null;
+    taskSheetState = null;
+    back = () => { if (store.get(id)?.state === 'open') openTaskSheet(id, taskBack); };
+  } else if (pick) {
+    const id = pick.querySelector('[data-action="task-done"]')?.dataset.id;
+    back = () => {
+      const task = store.get(id);
+      if (task?.state === 'open') sheet.open(taskViews.pickSheet(task, { hasBank: bank.hasBank(items()) }));
+    };
+  }
+  rereadState = { shown: [], back };
+  showReread();
+}
+
 function openBankDay(day) {
   sheet.open(bankViews.bankDaySheet(day, bank.bankFor(items(), day), { today: bank.bankDay(new Date()) }));
 }
@@ -1538,6 +1572,7 @@ const actions = {
   'search-pick'(el) {
     const item = store.get(el.dataset.id);
     if (checkin.isEntry(item)) openEntry(item.id);
+    else if (bank.isBank(item)) openBank(item.id);
     else if (item?.kind === 'idea') openIdeaSheet(item.id);
     else if (item?.kind === 'project') openProject(item.id);
     else if (item?.kind === 'inspiration') openPage(item.id);
@@ -1773,6 +1808,8 @@ const actions = {
     if (bank.isBank(entry)) openBank(entry.id, el.closest('.bank-day') ? () => openBankDay(entry.day) : null);
   },
   'bank-day'() { openBankDay(bank.bankDay(new Date())); },
+  'bank-reread'(el) { openReread(el); },
+  'bank-more'() { showReread(); },
   'bank-save'() { commitBankForm(); bankState = null; sheet.close(); render(); },
   'bank-bin'() {
     const entry = bankState && store.get(bankState.id);
@@ -1935,7 +1972,7 @@ const actions = {
   pick(el) {
     const item = tasks.pickOne(items(), new Date(), Math.random, el.dataset.not ?? null);
     if (!item) { toast('Nothing to pick from yet'); return; }
-    sheet.open(taskViews.pickSheet(item));
+    sheet.open(taskViews.pickSheet(item, { hasBank: bank.hasBank(items()) }));
   },
   async 'ms-signin'() {
     if (!msAuth) return;

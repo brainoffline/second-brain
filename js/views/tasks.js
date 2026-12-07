@@ -9,6 +9,8 @@ import { letGoNudges, quadrantOf, gridItems, QUADRANTS } from '../grid.js';
 import { contextById } from '../contexts.js';
 import { ideaKindLabel } from '../ideas.js';
 import { winsOn } from '../wins.js';
+import { hasBank } from '../bank.js';
+import { rereadLink } from './bank.js';
 import { dayKey, dayLabel } from '../checkin.js';
 import { ideaMedia, contextChips, gridHtml, projectChips, waitChip, whenChips, urgencyChip } from './task-fields.js';
 
@@ -19,7 +21,7 @@ function choices(action, id, list) {
     `<button class="btn${cls}" data-action="${action}" data-choice="${choice}" data-id="${esc(id)}">${label}</button>`).join('')}</div>`;
 }
 
-export function stillWantCard(task, now) {
+export function stillWantCard(task, now, { hasBank = false } = {}) {
   const missed = task.remindAt && new Date(task.remindAt) < now;
   const why = missed
     ? `The reminder was ${esc(whenLabel(task.remindAt, now))}.`
@@ -33,6 +35,7 @@ export function stillWantCard(task, now) {
       ...TIMEFRAMES.map((tf) => [tf, esc(TIMEFRAME_LABEL[tf])]),
       ['done', 'Done', ' btn-strong'],
     ])}
+    ${rereadLink({ hasAny: hasBank })}
   </section>`;
 }
 
@@ -60,7 +63,7 @@ export function letGoCard(item) {
 // (letGo: false on Tasks — that nudge belongs to Today and the Grid).
 function nextCard(items, now, { letGo = true } = {}) {
   const stale = [...expiredTasks(items, now)].sort(byTimeframeSetAt)[0];
-  if (stale) return stillWantCard(stale, now);
+  if (stale) return stillWantCard(stale, now, { hasBank: hasBank(items) });
   const waiting = followUpsDue(items, now)[0];
   if (waiting) return followUpCard(waiting, items, now);
   const nudge = letGo && letGoNudges(items, now)[0];
@@ -167,13 +170,14 @@ export function doneTaskSheet(task) {
   </div>`;
 }
 
-export function pickSheet(task) {
+export function pickSheet(task, { hasBank = false } = {}) {
   return `
   <div class="sheet-body pick-body">
     <div class="card-label">Only this one</div>
     <div class="pick-title">${itemTitle(task)}</div>
     ${task.firstStep ? `<div class="pick-step">Start with: ${esc(task.firstStep)}</div>` : ''}
     ${mediaHtml(task)}
+    ${rereadLink({ hasAny: hasBank })}
     <div class="actions">
       <button class="btn btn-strong" data-action="task-done" data-id="${esc(task.id)}" data-close>Done</button>
       <button class="btn" data-action="pick" data-not="${esc(task.id)}">Another one</button>
@@ -319,6 +323,7 @@ export function taskSheet(task, ctx) {
       <input name="text" value="${esc(task.text)}" autocomplete="off" placeholder="What will you do?"></label>
     <label class="field"><span class="field-label">Smallest first step (optional)</span>
       <input name="firstStep" value="${esc(task.firstStep ?? '')}" autocomplete="off" placeholder="Just the first bit"></label>
+    ${rereadLink({ hasAny: hasBank(items ?? []) })}
     ${whenChips(task.timeframe, 'sheet')}
     <div class="process-extras">
       <div class="chips">${contextChips(task.contexts ?? [], [], contexts, 'sheet')}</div>

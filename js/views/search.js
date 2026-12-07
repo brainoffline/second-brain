@@ -10,8 +10,8 @@ import { fold, highlight } from '../search.js';
 import { contextFilter } from './tasks.js';
 import { dayLabel, entryTime } from '../checkin.js';
 
-const KINDS = [['', 'All'], ['idea', 'Ideas'], ['link', 'Links'], ['task', 'Tasks'], ['project', 'Projects'], ['inspiration', 'Inspiration'], ['checkin', 'Moods']];
-const ORDER = [['task', 'Tasks'], ['project', 'Projects'], ['idea', 'Ideas'], ['link', 'Links'], ['inspiration', 'Inspiration'], ['checkin', 'Mood']];
+const KINDS = [['', 'All'], ['idea', 'Ideas'], ['link', 'Links'], ['task', 'Tasks'], ['project', 'Projects'], ['inspiration', 'Inspiration'], ['checkin', 'Moods'], ['bank', 'Bank']];
+const ORDER = [['task', 'Tasks'], ['project', 'Projects'], ['idea', 'Ideas'], ['link', 'Links'], ['inspiration', 'Inspiration'], ['checkin', 'Mood'], ['bank', 'Bank']];
 const KIND_EMOJI = { Link: '🔗', Photo: '📷', 'Voice note': '🎙️', Drawing: '🎨', Idea: '💡' };
 const PER_GROUP = 30;
 
@@ -74,7 +74,7 @@ function matchLine(item, title, query, { extracted, itemsById }) {
   const w = item.waitingOn;
   const waitText = w?.type === 'external' ? w.what : w?.type === 'item' ? itemsById.get(w.id)?.text : null;
   const fields = [
-    item.note, item.notes, item.dietNote && `Diet: ${item.dietNote}`, item.firstStep, item.goal, item.body?.replace(/[*_#>`]+/g, ''), waitText && `Waiting on ${waitText}`,
+    item.note, item.notes, item.dietNote && `Diet: ${item.dietNote}`, item.effort, item.progress, ...(item.success ?? []).map((s) => s.text), item.firstStep, item.goal, item.body?.replace(/[*_#>`]+/g, ''), waitText && `Waiting on ${waitText}`,
     ex?.linkSummary, ex?.transcript, ex?.description, ex?.textInImage, ex?.linkTitle,
     source?.text, sourceEx?.transcript, sourceEx?.description, sourceEx?.textInImage, sourceEx?.linkTitle, sourceEx?.linkSummary,
   ];
@@ -106,6 +106,8 @@ function rowParts(item, extracted) {
       const t = entryTime(item);
       return { badge: '🧠', title: `${dayLabel(item.day)}${t ? ` · ${t}` : ''}`, sub: 'Mood' };
     }
+    case 'bank':
+      return { badge: '🏦', title: dayLabel(item.day), sub: 'Confidence Bank' };
     default:
       return { badge: '✨', title: item.text || 'Untitled page', sub: 'Inspiration' };
   }
@@ -130,11 +132,11 @@ export function searchResults(results, query, { extracted = null, items = [], se
   if (!searching) {
     return '<p class="empty">Search ideas, tasks, projects, pages and check-in notes, including what was said in voice notes, seen in photos and written on linked pages.</p>';
   }
-  const total = ORDER.reduce((n, [g]) => n + results[g].length, 0);
+  const total = ORDER.reduce((n, [g]) => n + (results[g] ?? []).length, 0);
   const count = `<p class="search-count" role="status">${total ? `${total} found` : 'Nothing found'}</p>`;
   if (!total) return `${count}<p class="empty">Nothing matches${query.trim() ? ` “${esc(query.trim())}”` : ''} with these filters. Try fewer words or filters.</p>`;
   const ctx = { extracted, itemsById: new Map(items.map((i) => [i.id, i])) };
-  return count + ORDER.filter(([g]) => results[g].length).map(([g, label]) => {
+  return count + ORDER.filter(([g]) => results[g]?.length).map(([g, label]) => {
     const list = results[g];
     const more = list.length - PER_GROUP;
     return `
