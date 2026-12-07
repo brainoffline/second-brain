@@ -10,8 +10,8 @@ import { fold, highlight } from '../search.js';
 import { contextFilter } from './tasks.js';
 import { dayLabel, entryTime } from '../checkin.js';
 
-const KINDS = [['', 'All'], ['idea', 'Ideas'], ['link', 'Links'], ['task', 'Tasks'], ['project', 'Projects'], ['inspiration', 'Inspiration'], ['checkin', 'Moods'], ['bank', 'Bank']];
-const ORDER = [['task', 'Tasks'], ['project', 'Projects'], ['idea', 'Ideas'], ['link', 'Links'], ['inspiration', 'Inspiration'], ['checkin', 'Mood'], ['bank', 'Bank']];
+const KINDS = [['', 'All'], ['idea', 'Ideas'], ['link', 'Links'], ['task', 'Tasks'], ['project', 'Projects'], ['inspiration', 'Inspiration'], ['checkin', 'Moods'], ['bank', 'Bank'], ['setback', 'Setbacks'], ['system', 'Systems']];
+const ORDER = [['task', 'Tasks'], ['project', 'Projects'], ['idea', 'Ideas'], ['link', 'Links'], ['inspiration', 'Inspiration'], ['checkin', 'Mood'], ['bank', 'Bank'], ['system', 'Systems'], ['setback', 'Setbacks']];
 const KIND_EMOJI = { Link: '🔗', Photo: '📷', 'Voice note': '🎙️', Drawing: '🎨', Idea: '💡' };
 const PER_GROUP = 30;
 
@@ -74,7 +74,7 @@ function matchLine(item, title, query, { extracted, itemsById }) {
   const w = item.waitingOn;
   const waitText = w?.type === 'external' ? w.what : w?.type === 'item' ? itemsById.get(w.id)?.text : null;
   const fields = [
-    item.note, item.notes, item.dietNote && `Diet: ${item.dietNote}`, item.effort, item.progress, ...(item.success ?? []).map((s) => s.text), item.firstStep, item.goal, item.body?.replace(/[*_#>`]+/g, ''), waitText && `Waiting on ${waitText}`,
+    item.note, item.notes, item.dietNote && `Diet: ${item.dietNote}`, item.effort, item.progress, ...(item.success ?? []).map((s) => s.text), item.facts, item.friend, ...(item.versions ?? []).flatMap((v) => [v.text, v.learned]), item.firstStep, item.goal, item.body?.replace(/[*_#>`]+/g, ''), waitText && `Waiting on ${waitText}`,
     ex?.linkSummary, ex?.transcript, ex?.description, ex?.textInImage, ex?.linkTitle,
     source?.text, sourceEx?.transcript, sourceEx?.description, sourceEx?.textInImage, sourceEx?.linkTitle, sourceEx?.linkSummary,
   ];
@@ -108,6 +108,12 @@ function rowParts(item, extracted) {
     }
     case 'bank':
       return { badge: '🏦', title: dayLabel(item.day), sub: 'Confidence Bank' };
+    case 'setback':
+      return { badge: '🛑', title: dayLabel(item.day), sub: 'Setback' };
+    case 'system': {
+      const v = item.versions[item.versions.length - 1];
+      return { badge: '🛠', title: v.text, sub: `v${v.n}` };
+    }
     default:
       return { badge: '✨', title: item.text || 'Untitled page', sub: 'Inspiration' };
   }

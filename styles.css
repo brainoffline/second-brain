@@ -1904,3 +1904,20 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 .bank-part p, .bank-part ul { margin: 2px 0 0; white-space: pre-line; }
 .bank-part ul { padding-left: 20px; }
 .bank-reread-link { display: block; margin-top: 10px; text-align: left; }
+
+/* ---------- S.T.O.P. and Systems ---------- */
+.stop-bar { display: flex; justify-content: flex-end; margin: -4px 16px 8px; }
+.stop-link, .stop-from-task { font-size: 0.95em; }
+.stop-from-task { display: block; margin-top: 8px; text-align: left; }
+.stop-nudge { min-height: 1.4em; margin: 4px 0 0; }
+.stop-hints { margin: 8px 0 0; padding-left: 18px; font-size: 0.9em; }
+.stop-examples { margin-top: 6px; }
+.stop-adjust b { font-weight: 600; }
+.systems { margin-bottom: 16px; }
+.system-card { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; margin: 0 0 8px; cursor: pointer; font: inherit; color: inherit; }
+.system-working { color: var(--accent-strong, inherit); }
+.systems-resting summary { cursor: pointer; margin: 4px 0 8px; }
+.system-versions { padding-left: 18px; }
+.system-versions li { margin-bottom: 6px; }
+.setback-story { margin-top: 12px; }
+.setback-story summary { cursor: pointer; }

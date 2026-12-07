@@ -16,6 +16,8 @@ import * as checkinViews from './views/checkin.js';
 import * as checkin from './checkin.js';
 import * as bank from './bank.js';
 import * as bankViews from './views/bank.js';
+import * as stop from './stop.js';
+import * as stopViews from './views/stop.js';
 import { buildIndex, search } from './search.js';
 import * as tasks from './tasks.js';
 import * as ideas from './ideas.js';
@@ -260,6 +262,9 @@ async function runReminders() {
 
 function saveTask(next, previous) {
   save(next);
+  // A check task ticked done, from anywhere, means its system is working.
+  const working = stop.checkDone(next, previous, items(), new Date());
+  if (working) save(working);
   const changed = !previous
     || previous.remindAt !== next.remindAt
     || previous.state !== next.state
@@ -382,7 +387,7 @@ function render() {
     // The tab pill slides from the last tab; re-renders carry the slide on, not restart it.
     const nowMs = performance.now();
     navSlide = views.navSlide(navSlide, state.view, nowMs);
-    app.innerHTML = `${views.header(theme, now, statusLine(), { syncing: state.syncing })}${['today', 'inbox'].includes(state.view) ? views.captureBar() : ''}<main>${view}</main>${views.bottomNav(state.view, all, { slide: navSlide, nowMs })}`;
+    app.innerHTML = `${views.header(theme, now, statusLine(), { syncing: state.syncing })}${['today', 'inbox'].includes(state.view) ? views.captureBar() : ''}${state.view === 'today' && !firstLoad() ? `<div class="stop-bar">${stopViews.stopLink()}</div>` : ''}<main>${view}</main>${views.bottomNav(state.view, all, { slide: navSlide, nowMs })}`;
     // The header animations restart with each re-draw; start them where they were.
     // On #app so the header and the loading line both inherit it.
     app.style.setProperty('--hero-t', `${(performance.now() / 1000).toFixed(2)}s`);
@@ -1338,12 +1343,13 @@ function showBankSheet() {
 
 // A new entry: for bankDay(now), or for `day`. "+ Bank" on today's Wins
 // between 00:00 and 03:59 means last night, like the evening card.
-function openNewBank(day = null, back = null) {
+function openNewBank(day = null, back = null, { progress = '' } = {}) {
   const now = new Date();
   const today = checkin.dayKey(now);
   if (day && day > today) return;
   const onDay = !day || day === today ? bank.bankDay(now) : day;
-  const draft = bank.newBank(now, { day: onDay });
+  const fresh = bank.newBank(now, { day: onDay });
+  const draft = progress ? bank.editBank(fresh, { progress }, now) : fresh;
   bankState = { id: draft.id, draft, back };
   showBankSheet();
 }
@@ -1353,6 +1359,97 @@ function openBank(id, back = null) {
   if (!bank.isBank(entry)) return;
   bankState = { id, draft: entry, back };
   showBankSheet();
+}
+
+// ---------- S.T.O.P. after a setback ----------
+
+// The flow in progress: { draft, step, choice, checkBack, allMatches }. Nothing
+// is saved until Save; Close, the backdrop and Escape all leave the store as it was.
+let stopState = null;
+const STOP_STEPS = ['story', 'facts', 'obstacle', 'system', 'friend'];
+
+function openStop(taskId = null) {
+  stopState = { draft: stop.newSetback(new Date(), { taskId }), step: 'story', choice: { kind: 'new', text: '' }, checkBack: false, allMatches: false };
+  showStop();
+}
+
+function showStop() {
+  if (!stopState) return;
+  const { draft, step, choice, checkBack, allMatches } = stopState;
+  const task = draft.taskId && store.get(draft.taskId);
+  const html = stopViews.stopSheet(draft, {
+    step, choice, checkBack, allMatches,
+    matches: stop.matchingSystems(items(), draft.obstacles),
+    nudge: stop.storyWords(draft.facts).length > 0,
+    taskText: task?.text ?? '',
+  });
+  const body = sheet.open(html);
+  const form = body.querySelector('form');
+  form.addEventListener('submit', (event) => event.preventDefault());
+  // The nudge follows the typing without repainting the sheet (keeps focus).
+  form.facts?.addEventListener('input', () => {
+    const line = form.querySelector('.stop-nudge');
+    if (line) line.textContent = stop.storyWords(form.facts.value).length ? 'That sounds like the story. What actually happened?' : '';
+  });
+  form.querySelector('textarea, input:not([type=checkbox])')?.focus({ preventScroll: true });
+}
+
+// Keeps what is typed on the current step in stopState.
+function readStopForm() {
+  const form = overlay.querySelector('form.stop-sheet');
+  if (!form || !stopState) return;
+  const now = new Date();
+  const patch = {};
+  for (const k of ['story', 'facts', 'obstacleNote', 'friend']) if (form[k]) patch[k] = form[k].value;
+  stopState.draft = stop.editSetback(stopState.draft, patch, now);
+  if (form.systemText) stopState.choice = { ...stopState.choice, text: form.systemText.value };
+  if (form.learned) stopState.choice = { ...stopState.choice, learned: form.learned.value };
+  if (form.checkBack) stopState.checkBack = form.checkBack.checked;
+}
+
+function stopStep(delta) {
+  readStopForm();
+  const i = STOP_STEPS.indexOf(stopState.step) + delta;
+  stopState.step = STOP_STEPS[Math.max(0, Math.min(STOP_STEPS.length - 1, i))];
+  showStop();
+}
+
+function saveStop() {
+  readStopForm();
+  const now = new Date();
+  const out = stop.finishSetback(stopState.draft, { items: items(), now, choice: stopState.choice, checkBack: stopState.checkBack, taskId: crypto.randomUUID() });
+  for (const item of out) item.kind === 'task' ? saveTask(item, null) : save(item);
+  stopState = null;
+  sheet.close();
+  render();
+  if (out.length) toast("Saved. That's the story set down.");
+}
+
+// A system's sheet; `adjusting` shows the v<n+1> form. `checkTaskId` closes that check task when the adjust is saved.
+let systemState = null;
+
+function openSystem(id, { adjusting = false, checkTaskId = null } = {}) {
+  const sys = store.get(id);
+  if (!stop.isSystem(sys)) return;
+  systemState = { id, checkTaskId };
+  sheet.open(stopViews.systemSheet(sys, { setbacks: stop.setbacksFor(items(), id), adjusting }));
+}
+
+function openSetback(id) {
+  const s = store.get(id);
+  if (!stop.isSetback(s)) return;
+  const sys = s.systemId && store.get(s.systemId);
+  sheet.open(stopViews.setbackSheet(s, { system: stop.isSystem(sys) ? sys : null }));
+}
+
+// "It's working": mark it, close its open check task as a win, then offer the bank.
+function systemWorking(sys, now) {
+  const task = sys.checkTaskId && store.get(sys.checkTaskId);
+  save({ ...stop.markWorking(sys, now), checkTaskId: null, updatedAt: now.toISOString() });
+  if (task?.kind === 'task' && task.state === 'open') saveTask(tasks.completeTask(task, now), task);
+  sheet.close();
+  render();
+  openNewBank(null, null, { progress: `System working: ${stop.currentVersion(sys).text}` });
 }
 
 // Rereading: { shown: ids already shown this time, back: returns to the task it was opened from }.
@@ -1573,6 +1670,8 @@ const actions = {
     const item = store.get(el.dataset.id);
     if (checkin.isEntry(item)) openEntry(item.id);
     else if (bank.isBank(item)) openBank(item.id);
+    else if (stop.isSetback(item)) openSetback(item.id);
+    else if (stop.isSystem(item)) openSystem(item.id);
     else if (item?.kind === 'idea') openIdeaSheet(item.id);
     else if (item?.kind === 'project') openProject(item.id);
     else if (item?.kind === 'inspiration') openPage(item.id);
@@ -1809,6 +1908,102 @@ const actions = {
   },
   'bank-day'() { openBankDay(bank.bankDay(new Date())); },
   'bank-reread'(el) { openReread(el); },
+  'stop-open'(el) { openStop(el.dataset.task ?? null); },
+  'stop-next'() { stopStep(1); },
+  'stop-skip'() { stopStep(1); },
+  'stop-back'() { stopStep(-1); },
+  'stop-obstacle'(el) {
+    readStopForm();
+    const list = stopState.draft.obstacles;
+    const { id } = el.dataset;
+    stopState.draft = stop.editSetback(stopState.draft, { obstacles: list.includes(id) ? list.filter((o) => o !== id) : [...list, id] }, new Date());
+    showStop();
+  },
+  'stop-choice'(el) {
+    readStopForm();
+    if (el.dataset.choice === 'adjust') {
+      const sys = store.get(el.dataset.id);
+      if (stop.isSystem(sys)) stopState.choice = { kind: 'adjust', systemId: sys.id, text: stop.currentVersion(sys).text, learned: '' };
+    } else stopState.choice = { kind: 'new', text: '' };
+    showStop();
+  },
+  'stop-more-systems'() { readStopForm(); stopState.allMatches = true; showStop(); },
+  'stop-example'(el) {
+    readStopForm();
+    stopState.choice = { kind: 'new', text: el.textContent.trim() };
+    showStop();
+  },
+  'stop-save'() { saveStop(); },
+  'system-open'(el) { openSystem(el.dataset.id); },
+  'system-adjust'(el) { openSystem(el.dataset.id, { adjusting: true }); },
+  'system-adjust-save'(el) {
+    const sys = store.get(el.dataset.id);
+    const form = overlay.querySelector('form.system-adjust');
+    if (!stop.isSystem(sys) || !form) return;
+    const now = new Date();
+    if (!form.systemText.value.trim()) return;
+    let next = stop.adjustSystem(sys, form.systemText.value, form.learned.value, now);
+    const checkId = systemState?.checkTaskId;
+    const check = checkId && store.get(checkId);
+    if (check?.kind === 'task' && check.state === 'open') {
+      next = { ...next, checkTaskId: null };
+      save(tasks.completeTask(check, now));
+    }
+    const open = next.checkTaskId && store.get(next.checkTaskId);
+    if (form.checkBack.checked && !(open?.kind === 'task' && open.state === 'open')) {
+      const task = stop.newCheckTask(next, now, crypto.randomUUID());
+      next = { ...next, checkTaskId: task.id };
+      saveTask(task, null);
+    }
+    save(next);
+    systemState = null;
+    sheet.close();
+    render();
+  },
+  'system-working'(el) {
+    const sys = store.get(el.dataset.id);
+    if (stop.isSystem(sys)) systemWorking(sys, new Date());
+  },
+  'system-rest'(el) {
+    const sys = store.get(el.dataset.id);
+    if (!stop.isSystem(sys)) return;
+    for (const item of stop.systemChange(sys, 'rest', items(), new Date())) save(item);
+    sheet.close();
+    render();
+  },
+  'system-wake'(el) {
+    const sys = store.get(el.dataset.id);
+    if (!stop.isSystem(sys)) return;
+    save(stop.wakeSystem(sys, new Date()));
+    sheet.close();
+    render();
+  },
+  'system-bin'(el) {
+    const sys = store.get(el.dataset.id);
+    if (!stop.isSystem(sys) || !window.confirm('Delete this system and its history?')) return;
+    for (const item of stop.systemChange(sys, 'bin', items(), new Date())) save(item);
+    sheet.close();
+    render();
+  },
+  'setback-open'(el) { openSetback(el.dataset.id); },
+  'setback-bin'(el) {
+    const s = store.get(el.dataset.id);
+    if (!stop.isSetback(s) || !window.confirm('Delete this setback?')) return;
+    save(stop.binSetback(s, new Date()));
+    sheet.close();
+    render();
+  },
+  check(el) {
+    const task = store.get(el.dataset.id);
+    const sys = task?.checkSystemId && store.get(task.checkSystemId);
+    if (!task || !stop.isSystem(sys)) return;
+    const now = new Date();
+    const { choice } = el.dataset;
+    if (choice === 'working') systemWorking({ ...sys, checkTaskId: task.id }, now);
+    else if (choice === 'adjust') openSystem(sys.id, { adjusting: true, checkTaskId: task.id });
+    else if (choice === 'rest') { for (const item of stop.systemChange({ ...sys, checkTaskId: task.id }, 'rest', items(), now)) save(item); render(); }
+    else if (choice === 'week') { saveTask(tasks.answerStillWant(task, 'week', now), task); }
+  },
   'bank-more'() { showReread(); },
   'bank-save'() { commitBankForm(); bankState = null; sheet.close(); render(); },
   'bank-bin'() {

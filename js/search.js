@@ -6,8 +6,9 @@ import { isWaiting } from './waiting.js';
 import { localDay } from './model.js';
 import { isEmpty } from './checkin.js';
 import { isBank, isEmptyBank } from './bank.js';
+import { isSetback, isEmptySetback, isSystem, currentVersion } from './stop.js';
 
-export const GROUPS = ['idea', 'link', 'task', 'project', 'inspiration', 'checkin', 'bank'];
+export const GROUPS = ['idea', 'link', 'task', 'project', 'inspiration', 'checkin', 'bank', 'setback', 'system'];
 
 export const fold = (text) => String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
@@ -22,6 +23,13 @@ export function searchText(item, ctx) {
   const parts = [item.text, item.note, item.firstStep, item.url, item.body, item.name, item.goal];
   if (item.kind === 'checkin' || item.kind === 'mood') parts.push(item.notes, item.dietNote);
   if (item.kind === 'bank') parts.push(item.effort, item.progress, ...(item.success ?? []).map((s) => s.text));
+  // A setback's story is never indexed: old stories must not resurface.
+  if (item.kind === 'setback') {
+    parts.push(item.facts, item.obstacleNote, item.friend);
+    const sys = item.systemId && itemsById?.get(item.systemId);
+    if (isSystem(sys)) parts.push(currentVersion(sys).text);
+  }
+  if (item.kind === 'system') parts.push(...(item.versions ?? []).flatMap((v) => [v.text, v.learned]));
   parts.push(...extractedText(extracted?.get(item.id)));
   if (item.sourceIdeaId) {
     const source = itemsById?.get(item.sourceIdeaId);
@@ -54,6 +62,8 @@ function groupOf(item) {
     // Moods and old check-ins are one group; one with nothing answered is hidden.
     case 'checkin': case 'mood': return isEmpty(item) ? null : 'checkin';
     case 'bank': return isBank(item) && !isEmptyBank(item) ? 'bank' : null;
+    case 'setback': return isSetback(item) && !isEmptySetback(item) ? 'setback' : null;
+    case 'system': return isSystem(item) ? 'system' : null;
     default: return null;
   }
 }

@@ -224,3 +224,26 @@ test('search leaves out binned and empty bank entries', () => {
   assert.deepEqual(ids(run([gone, blank], 'phoned')), {});
   assert.deepEqual(ids(run([gone, blank], '', { kind: 'bank' })), {});
 });
+
+import { newSetback, editSetback, binSetback, newSystem, adjustSystem, binSystem } from '../js/stop.js';
+const setback = (patch, id) => ({ ...editSetback(newSetback(day(4), { rand: () => 0 }), patch, day(4)), id });
+const system = (text, id) => ({ ...newSystem(text, ['memory'], day(4), { rand: () => 0 }), id });
+
+test('search finds a setback by its facts but never by its story', () => {
+  const s = setback({ story: 'I am a hopeless mess', facts: 'missed the dentist call', friend: 'go gently' }, 'sb1');
+  assert.deepEqual(ids(run([s], 'dentist')), { setback: ['sb1'] });
+  assert.deepEqual(ids(run([s], 'gently')), { setback: ['sb1'] });
+  assert.deepEqual(ids(run([s], 'hopeless')), {});
+});
+
+test('search finds a system by an old version\'s text', () => {
+  const s = adjustSystem(system('keys in the bowl', 'sy1'), 'hook by the door', 'the bowl moved', day(5));
+  assert.deepEqual(ids(run([s], 'bowl')), { system: ['sy1'] });
+  assert.deepEqual(ids(run([s], 'hook')), { system: ['sy1'] });
+});
+
+test('binned setbacks and systems are left out', () => {
+  const s = binSetback(setback({ facts: 'missed the dentist' }, 'sb2'), day(5));
+  const y = binSystem(system('dentist reminder', 'sy2'), day(5));
+  assert.deepEqual(ids(run([s, y], 'dentist')), {});
+});
