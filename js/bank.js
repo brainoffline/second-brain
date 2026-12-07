@@ -48,6 +48,7 @@ export function editBank(entry, patch, now) {
       .map((s) => ({ text: text(s.text), ...(s.fromId ? { fromId: s.fromId } : {}) }))
       .filter((s) => s.text);
   }
+  if ('strengths' in patch) next.strengths = [...new Set(patch.strengths ?? [])];
   return next;
 }
 

@@ -40,6 +40,7 @@ export function editWin(w, patch, now) {
   if ('when' in patch) next.when = !text(patch.when) ? null : validWhen(text(patch.when)) ? text(patch.when) : w.when;
   if ('biggest' in patch) next.biggest = Boolean(patch.biggest);
   if ('projectId' in patch) next.projectId = patch.projectId || null;
+  if ('strengths' in patch) next.strengths = [...new Set(patch.strengths ?? [])];
   return next;
 }
 
