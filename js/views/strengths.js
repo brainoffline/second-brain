@@ -76,7 +76,7 @@ function evidenceRow(i) {
 // Read-only: the wins and bank entries that used this strength (from evidence()).
 export function evidenceSheet(strength, entries) {
   return `
-  <div class="sheet-body atlas-evidence">
+  <div class="sheet-body atlas-evidence" data-strength="${esc(strength.id)}">
     <h2 class="ck-title">🧭 ${esc(strength.name)}</h2>
     <ul class="list">${entries.map(evidenceRow).join('')}</ul>
     <div class="actions"><button type="button" class="btn btn-strong" data-action="close">Close</button></div>

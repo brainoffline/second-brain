@@ -380,6 +380,7 @@ function render() {
       inspire: () => views.inspire(all),
       music: () => views.music(musicViewState()),
       menu: () => menuViews.menuScreen(all, now),
+      atlas: () => strengthViews.atlasScreen(all, strengthOptions(), now, state.atlasWindow ?? strengthsLib.defaultWindow(all, strengthOptions(), now)),
       patterns: () => checkinViews.patternsScreen(all, checkin.dayKey(now), { weeks: state.patternWeeks, dietOptions: dietOptions() }),
       search: () => searchViews.searchScreen({
         query: state.searchQuery, filters: state.searchFilters, contexts: contextList(settings()),
@@ -1471,6 +1472,24 @@ function systemWorking(sys, now) {
 let winState = null;
 let menuFrom = 'today';
 
+let atlasFrom = 'inspire';
+
+function openAtlas() {
+  if (state.view !== 'atlas') atlasFrom = state.view;
+  sheet.close();
+  state.atlasWindow = null;
+  state.view = 'atlas';
+  window.scrollTo(0, 0);
+  render();
+}
+
+// Read-only: what used this strength. Each row opens its own sheet, which comes back here.
+function openEvidence(id) {
+  const strength = strengthOptions().find((s) => s.id === id);
+  if (!strength) return;
+  sheet.open(strengthViews.evidenceSheet(strength, strengthsLib.evidence(items(), id)));
+}
+
 function openMenu() {
   if (state.view !== 'menu') menuFrom = state.view;
   sheet.close();
@@ -2016,6 +2035,18 @@ const actions = {
   'bank-day'() { openBankDay(bank.bankDay(new Date())); },
   'bank-reread'(el) { openReread(el); },
   'menu-open'() { openMenu(); },
+  'atlas-open'() { openAtlas(); },
+  'atlas-close'() { state.view = atlasFrom === 'atlas' ? 'inspire' : atlasFrom; window.scrollTo(0, 0); render(); },
+  'atlas-window'(el) { state.atlasWindow = el.dataset.window === 'lately' ? 'lately' : 'all'; render(); },
+  'atlas-strength'(el) { openEvidence(el.dataset.id); },
+  'atlas-win'(el) {
+    const strength = el.closest('.atlas-evidence')?.dataset.strength;
+    openWin(el.dataset.id, strength ? () => openEvidence(strength) : null);
+  },
+  'atlas-bank'(el) {
+    const strength = el.closest('.atlas-evidence')?.dataset.strength;
+    openBank(el.dataset.id, strength ? () => openEvidence(strength) : null);
+  },
   'menu-close'() { state.view = menuFrom === 'menu' ? 'today' : menuFrom; window.scrollTo(0, 0); render(); },
   'win-add'() { openNewWin(menu.newWin({}, new Date())); },
   'menu-win-open'(el) {

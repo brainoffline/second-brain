@@ -1935,3 +1935,19 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 .win-read li { margin-bottom: 4px; }
 .project-wins { margin: 8px 0; align-items: center; gap: 12px; }
 .biggest-block { margin-bottom: 12px; }
+
+/* ---------- Strength Atlas ---------- */
+.strength-chips { border: 0; padding: 0; margin-left: 0; margin-right: 0; min-width: 0; }
+.strength-chips .chips { margin-bottom: 4px; }
+.strength-chips .chip-radio input:checked + .tag { opacity: 1; }
+.atlas-toggle { margin: 4px 0 12px; }
+.atlas-top { margin: 0 0 12px; color: var(--muted); }
+.atlas { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.atlas-strength { background: none; border: 0; padding: 6px 2px; min-height: 44px; font: inherit; color: var(--text); cursor: pointer; text-align: left; line-height: 1.15; }
+.atlas-strength:focus-visible { outline: 3px solid var(--day-ink); outline-offset: 2px; border-radius: 6px; }
+.atlas-strength.tier-1 { font-size: 30px; font-weight: 750; }
+.atlas-strength.tier-2 { font-size: 23px; font-weight: 650; }
+.atlas-strength.tier-3 { font-size: 18px; font-weight: 550; }
+.atlas-strength.tier-4 { font-size: 15px; font-weight: 400; color: var(--muted); }
+.strengths-sheet .ctx-row.is-hidden input { opacity: 0.5; }
+.strengths-sheet .strength-hide { min-width: 72px; }

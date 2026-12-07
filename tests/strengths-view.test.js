@@ -68,6 +68,7 @@ test('evidenceSheet lists wins and bank entries, newest first, dates only in .wh
   const b = entry('2026-12-02', ['courage'], '');
   const b2 = { ...editBank(b, { success: [{ text: 'Rang the bank' }] }, now) };
   const html = evidenceSheet(L.find((s) => s.id === 'courage'), evidence([a, b2], 'courage'));
+  assert.match(html, /class="sheet-body atlas-evidence" data-strength="courage"/);
   assert.match(html, /Courage/);
   assert.match(html, new RegExp(`data-action="atlas-bank" data-id="${b2.id}"`));
   assert.match(html, new RegExp(`data-action="atlas-win" data-id="${a.id}"`));
@@ -115,4 +116,12 @@ test('bankSheet asks what strength today took, last before the buttons', () => {
   assert.match(html, /value="humour" checked/);
   assert.ok(html.indexOf('name="progress"') < html.indexOf('What strength') && html.indexOf('What strength') < html.indexOf('bank-save'));
   assert.doesNotMatch(bankSheet(e, { today: '2026-12-07' }), /strength-chips/);
+});
+
+import { inspire } from '../js/views.js';
+
+test('inspire shows the Atlas card right after the Winning Menu card', () => {
+  const html = inspire([]);
+  const [m, a, s] = ['menu-open', 'atlas-open', '🛠 Systems'].map((t) => html.indexOf(t));
+  assert.ok(m >= 0 && m < a && a < s, String([m, a, s]));
 });
