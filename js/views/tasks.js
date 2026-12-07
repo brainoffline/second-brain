@@ -11,6 +11,8 @@ import { ideaKindLabel } from '../ideas.js';
 import { winsOn } from '../wins.js';
 import { hasBank } from '../bank.js';
 import { rereadLink } from './bank.js';
+import { isSystem } from '../stop.js';
+import { checkCard } from './stop.js';
 import { dayKey, dayLabel } from '../checkin.js';
 import { ideaMedia, contextChips, gridHtml, projectChips, waitChip, whenChips, urgencyChip } from './task-fields.js';
 
@@ -21,7 +23,8 @@ function choices(action, id, list) {
     `<button class="btn${cls}" data-action="${action}" data-choice="${choice}" data-id="${esc(id)}">${label}</button>`).join('')}</div>`;
 }
 
-export function stillWantCard(task, now, { hasBank = false } = {}) {
+export function stillWantCard(task, now, { hasBank = false, system = null } = {}) {
+  if (task.checkSystemId && isSystem(system)) return checkCard(task, system, now);
   const missed = task.remindAt && new Date(task.remindAt) < now;
   const why = missed
     ? `The reminder was ${esc(whenLabel(task.remindAt, now))}.`
@@ -36,6 +39,7 @@ export function stillWantCard(task, now, { hasBank = false } = {}) {
       ['done', 'Done', ' btn-strong'],
     ])}
     ${rereadLink({ hasAny: hasBank })}
+    <button type="button" class="link stop-from-task" data-action="stop-open" data-task="${esc(task.id)}">Feeling bad about this one? Stop the story →</button>
   </section>`;
 }
 
@@ -63,7 +67,7 @@ export function letGoCard(item) {
 // (letGo: false on Tasks — that nudge belongs to Today and the Grid).
 function nextCard(items, now, { letGo = true } = {}) {
   const stale = [...expiredTasks(items, now)].sort(byTimeframeSetAt)[0];
-  if (stale) return stillWantCard(stale, now, { hasBank: hasBank(items) });
+  if (stale) return stillWantCard(stale, now, { hasBank: hasBank(items), system: items.find((i) => i.id === stale.checkSystemId) });
   const waiting = followUpsDue(items, now)[0];
   if (waiting) return followUpCard(waiting, items, now);
   const nudge = letGo && letGoNudges(items, now)[0];
