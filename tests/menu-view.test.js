@@ -1,0 +1,90 @@
+process.env.TZ = 'Europe/London';
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { newWin, editWin } from '../js/menu.js';
+import { newProject } from '../js/projects.js';
+import {
+  whenLabel, menuCard, menuScreen, winSheet, startSheet, readWinsSheet, promoteButton, biggestBlock,
+} from '../js/views/menu.js';
+
+const now = new Date(2026, 11, 7, 10);
+let n = 0;
+const win = (fields) => ({ ...newWin(fields, now, { rand: () => 0.5 }), id: `w${n++}` });
+const strip = (html) => html.replace(/<[^>]*>/g, ' ');
+
+test('whenLabel shapes', () => {
+  assert.equal(whenLabel('2026'), '2026');
+  assert.equal(whenLabel('2026-12'), 'Dec 2026');
+  assert.equal(whenLabel('2026-12-07'), '7 Dec 2026');
+  assert.equal(whenLabel(null), '');
+});
+
+test('menuCard opens the menu', () => {
+  assert.match(menuCard(), /data-action="menu-open"[^>]*>[\s\S]*🏆 Winning Menu/);
+});
+
+test('menuScreen orders sections and folds Earlier', () => {
+  const p = newProject({ name: 'House move', emoji: '🏠' }, now, 'p1');
+  const items = [p, win({ text: 'Got the job', when: '2019', biggest: true }), win({ text: 'Movers booked', when: '2026-12', projectId: 'p1' }), win({ text: 'Passed the exam', when: '2020' })];
+  const html = menuScreen(items, now);
+  const order = ['🏆 Winning Menu', '⭐ Biggest', 'Got the job', 'This year', 'Movers booked', 'For a goal', '🏠 House move', 'Earlier', 'Passed the exam'].map((t) => html.indexOf(t));
+  assert.ok(order.every((i, k) => i >= 0 && (k === 0 || i > order[k - 1])), String(order));
+  assert.match(html, /<details[^>]*>\s*<summary>Earlier<\/summary>/);
+  assert.match(html, /data-action="win-add"[^>]*>\+ Add a win</);
+  assert.match(html, /data-action="win-open" data-id="w\d+"/);
+  assert.match(html, /Dec 2026/);
+});
+
+test('menuScreen shows no counts', () => {
+  const items = [win({ text: 'a', when: null, biggest: true }), win({ text: 'b', when: null }), win({ text: 'c', when: null })];
+  assert.ok(!/\d/.test(strip(menuScreen(items, now))), strip(menuScreen(items, now)));
+});
+
+test('empty menu shows the start line', () => {
+  const html = menuScreen([], now);
+  assert.match(html, /Start with three: what are you proud of\?/);
+  assert.match(html, /data-action="win-start"/);
+  const start = startSheet();
+  assert.equal((start.match(/name="start"/g) ?? []).length, 3);
+  assert.match(start, /data-action="win-start-save"/);
+});
+
+test('winSheet Delete only when saved; project select lists active projects', () => {
+  const active = newProject({ name: 'House move' }, now, 'p1');
+  const w = editWin(win({ text: 'Booked movers', projectId: 'p1' }), { biggest: true }, now);
+  const html = winSheet(w, { projects: [active], saved: true });
+  assert.match(html, /data-form="win"/);
+  assert.match(html, /<textarea name="text"[^>]*>Booked movers<\/textarea>/);
+  assert.match(html, /name="when" value="2026"/);
+  assert.match(html, /<input type="checkbox" name="biggest" checked/);
+  assert.match(html, /<option value="p1" selected>House move<\/option>/);
+  assert.match(html, /data-action="win-save"/);
+  assert.match(html, /data-action="win-bin"/);
+  assert.doesNotMatch(winSheet(w, { projects: [], saved: false }), /win-bin/);
+});
+
+test('promoteButton add vs open', () => {
+  assert.match(promoteButton(undefined, { kind: 'task', id: 't1' }), /data-action="win-promote" data-kind="task" data-id="t1"[^>]*>⭐ Add to Winning Menu</);
+  const w = win({ text: 'x' });
+  assert.match(promoteButton(w, { kind: 'task', id: 't1' }), new RegExp(`data-action="win-open" data-id="${w.id}"[^>]*>⭐ On your Winning Menu<`));
+});
+
+test('readWinsSheet lists project wins then biggest', () => {
+  const p = newProject({ name: 'House move' }, now, 'p1');
+  const html = readWinsSheet({ project: p, wins: [win({ text: 'Movers booked' })], biggest: [win({ text: 'Got the job', biggest: true })] });
+  assert.ok(html.indexOf('Movers booked') < html.indexOf('Got the job'));
+  assert.match(html, /data-action="close"[^>]*>Back to it</);
+  assert.doesNotMatch(html, /win-open|win-bin/);
+});
+
+test('biggestBlock is empty with none', () => {
+  assert.equal(biggestBlock([]), '');
+  assert.match(biggestBlock([win({ text: 'Got the job', biggest: true })]), /⭐ Your biggest wins[\s\S]*Got the job/);
+});
+
+test('escapes user text', () => {
+  const w = win({ text: '<b>x</b>', note: '<i>n</i>' });
+  assert.doesNotMatch(menuScreen([w], now), /<b>x/);
+  assert.doesNotMatch(winSheet(w, { projects: [], saved: true }), /<i>n/);
+  assert.doesNotMatch(biggestBlock([{ ...w, biggest: true }]), /<b>x/);
+});
