@@ -142,7 +142,9 @@ export function searchResults(results, query, { extracted = null, items = [], se
     return '<p class="empty">Search ideas, tasks, projects, pages and check-in notes, including what was said in voice notes, seen in photos and written on linked pages.</p>';
   }
   const total = ORDER.reduce((n, [g]) => n + (results[g] ?? []).length, 0);
-  const count = `<p class="search-count" role="status">${total ? `${total} found` : 'Nothing found'}</p>`;
+  // Wins and setbacks are never counted, so a total that includes them shows no number.
+  const uncounted = ['win', 'setback'].some((g) => results[g]?.length);
+  const count = `<p class="search-count" role="status">${total ? (uncounted ? 'Found' : `${total} found`) : 'Nothing found'}</p>`;
   if (!total) return `${count}<p class="empty">Nothing matches${query.trim() ? ` “${esc(query.trim())}”` : ''} with these filters. Try fewer words or filters.</p>`;
   const ctx = { extracted, itemsById: new Map(items.map((i) => [i.id, i])) };
   return count + ORDER.filter(([g]) => results[g]?.length).map(([g, label]) => {
@@ -150,7 +152,7 @@ export function searchResults(results, query, { extracted = null, items = [], se
     const more = list.length - PER_GROUP;
     return `
     <section class="tf-group search-group">
-      <h2>${label}${g === 'setback' ? '' : ` <span class="count">${list.length}</span>`}</h2>
+      <h2>${label}${g === 'setback' || g === 'win' ? '' : ` <span class="count">${list.length}</span>`}</h2>
       <ul class="list">${list.slice(0, PER_GROUP).map((i) => hitRow(i, query, ctx)).join('')}</ul>
       ${more > 0 ? `<p class="search-count">${more} more. Add a word or a filter to narrow it down.</p>` : ''}
     </section>`;

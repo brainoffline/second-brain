@@ -27,7 +27,8 @@ test('editWin keeps valid when shapes, drops bad ones, trims', () => {
   const w = newWin({ text: 'x' }, now, { rand });
   const later = at(2026, 12, 8);
   for (const ok of ['2019', '2019-03', '2019-03-04']) assert.equal(editWin(w, { when: ok }, later).when, ok);
-  for (const bad of ['19', 'March 2019', '2019-3', '']) assert.equal(editWin(w, { when: bad }, later).when, null);
+  for (const bad of ['19', 'March 2019', '2019-3']) assert.equal(editWin(w, { when: bad }, later).when, w.when);
+  assert.equal(editWin(w, { when: '' }, later).when, null);
   const e = editWin(w, { text: '  Got the job  ', note: ' yes ', biggest: 1, projectId: '' }, later);
   assert.deepEqual([e.text, e.note, e.biggest, e.projectId], ['Got the job', 'yes', true, null]);
   assert.equal(e.updatedAt, later.toISOString());
@@ -125,4 +126,12 @@ test('projectWins lists live wins for a project', () => {
   const b = win({ text: 'b', projectId: 'p1', when: '2026-05' });
   const c = binWin(win({ text: 'c', projectId: 'p1' }), now);
   assert.deepEqual(projectWins([a, b, c, win({ text: 'd' })], 'p1').map((w) => w.text), ['b', 'a']);
+});
+
+test('editWin keeps the old when for text it cannot read, and rejects impossible dates', () => {
+  const w = newWin({ text: 'x', when: '2019' }, now, { rand });
+  for (const bad of ['Dec 2026', 'summer 2019', '2019/05', '2026-13', '2026-00', '2026-02-31']) assert.equal(editWin(w, { when: bad }, now).when, '2019', bad);
+  assert.equal(editWin(w, { when: '' }, now).when, null);
+  assert.equal(editWin(w, { when: '2024-02-29' }, now).when, '2024-02-29');
+  assert.equal(newWin({ text: 'y', when: '2026-13' }, now, { rand }).when, null);
 });

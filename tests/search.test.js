@@ -270,3 +270,13 @@ test('search finds a win by its text and note', () => {
 test('binned wins are left out', () => {
   assert.deepEqual(ids(run([binWin(aWin({ text: 'library job' }, 'wn2'), day(5))], 'library')), {});
 });
+
+test('wins are never counted in search: no group count, no total for wins alone', () => {
+  const w = aWin({ text: 'library job' }, 'wn3');
+  const empty = Object.fromEntries(['idea','link','task','project','inspiration','checkin','bank','setback','system'].map((g) => [g, []]));
+  const html = searchResults({ ...empty, win: [w] }, 'library', { items: [w], searching: true });
+  const text = html.replace(/<[^>]*>/g, ' ');
+  assert.doesNotMatch(text, /Winning Menu\s+1/);
+  assert.doesNotMatch(text, /\d+ found/);
+  assert.match(text, /Found/);
+});

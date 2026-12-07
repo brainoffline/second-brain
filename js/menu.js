@@ -13,13 +13,21 @@ export function winId(now, rand = Math.random) {
 }
 
 const WHEN = /^\d{4}(-\d{2}(-\d{2})?)?$/;
+// A real year, month or day: no month 13, no 31 February.
+const validWhen = (s) => {
+  if (!WHEN.test(s)) return false;
+  const [y, m, d] = s.split('-').map(Number);
+  if (m !== undefined && (m < 1 || m > 12)) return false;
+  if (d !== undefined && (d < 1 || d > new Date(y, m, 0).getDate())) return false;
+  return true;
+};
 const text = (s) => String(s ?? '').trim();
 
 export function newWin({ text: t = '', note = '', when, biggest = false, projectId = null, from = null } = {}, now, { rand = Math.random } = {}) {
   const iso = now.toISOString();
   return {
     id: winId(now, rand), kind: 'win', text: text(t), note: text(note),
-    when: when === undefined ? String(now.getFullYear()) : (WHEN.test(String(when ?? '')) ? when : null),
+    when: when === undefined ? String(now.getFullYear()) : (validWhen(String(when ?? '')) ? when : null),
     biggest: Boolean(biggest), projectId: projectId || null, from, createdAt: iso, updatedAt: iso,
   };
 }
@@ -28,7 +36,8 @@ export function editWin(w, patch, now) {
   const next = { ...w, updatedAt: now.toISOString() };
   if ('text' in patch) next.text = text(patch.text);
   if ('note' in patch) next.note = text(patch.note);
-  if ('when' in patch) next.when = WHEN.test(text(patch.when)) ? text(patch.when) : null;
+  // Blank clears it; text that can't be read as a date keeps what was there, never silently erases it.
+  if ('when' in patch) next.when = !text(patch.when) ? null : validWhen(text(patch.when)) ? text(patch.when) : w.when;
   if ('biggest' in patch) next.biggest = Boolean(patch.biggest);
   if ('projectId' in patch) next.projectId = patch.projectId || null;
   return next;
@@ -39,7 +48,7 @@ export const isWin = (i) => i?.kind === 'win' && Boolean(text(i.text)) && !i.bin
 
 // The local moment the `when` period ends: the next year, month or day.
 export function whenEnd(when) {
-  if (!WHEN.test(String(when ?? ''))) return null;
+  if (!validWhen(String(when ?? ''))) return null;
   const [y, m, d] = when.split('-').map(Number);
   if (d) return new Date(y, m - 1, d + 1);
   if (m) return new Date(y, m, 1);
