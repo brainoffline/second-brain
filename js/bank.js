@@ -103,3 +103,7 @@ export function pickReread(items, { shown = [], rng = Math.random } = {}) {
   }
   return out;
 }
+
+// What the bank sheet shows: the stored entry, unless the sheet's typed state was kept aside
+// (a trip to the strengths editor), which is shown until Save or Close.
+export const sheetEntry = (saved, { draft, edited = false }) => (edited || !isBank(saved) ? draft : saved);

@@ -125,3 +125,21 @@ test('inspire shows the Atlas card right after the Winning Menu card', () => {
   const [m, a, s] = ['menu-open', 'atlas-open', '🛠 Systems'].map((t) => html.indexOf(t));
   assert.ok(m >= 0 && m < a && a < s, String([m, a, s]));
 });
+
+import { sheetEntry } from '../js/bank.js';
+
+test('bank round trip: offered wins left unticked stay unticked', () => {
+  const e = entry('2026-12-07', [], '');
+  const wins = [{ text: 'Rang the dentist', fromId: 't1' }, { text: 'Walked', fromId: 't2' }];
+  const html = bankSheet(e, { wins, today: '2026-12-07', unticked: ['t2'] });
+  assert.match(html, /name="win" checked data-text="Rang the dentist"/);
+  assert.match(html, /name="win" data-text="Walked"/);
+});
+
+test('bank round trip: an edited saved entry shows the draft, nothing saved', () => {
+  const saved = entry('2026-12-06', [], 'stored');
+  const draft = editBank(saved, { effort: 'typed, not saved' }, now);
+  assert.equal(sheetEntry(saved, { draft, edited: true }), draft);
+  assert.equal(sheetEntry(saved, { draft: saved }), saved);
+  assert.equal(sheetEntry(undefined, { draft }), draft);
+});

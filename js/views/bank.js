@@ -39,11 +39,11 @@ function winBox(w, ticked) {
 }
 
 // opts: { wins — [{ text, fromId }] still to offer, today — the current bankDay(now), saved — already in the store }.
-export function bankSheet(entry, { wins = [], today, saved = false, strengths = null }) {
+export function bankSheet(entry, { wins = [], today, saved = false, strengths = null, unticked = [] }) {
   const kept = (entry.success ?? []).filter((s) => s.fromId);
   const own = (entry.success ?? []).filter((s) => !s.fromId).map((s) => s.text).join('\n');
   const offered = wins.filter((w) => !kept.some((k) => k.fromId === w.fromId));
-  const boxes = [...kept.map((w) => winBox(w, true)), ...offered.map((w) => winBox(w, !saved))].join('');
+  const boxes = [...kept.map((w) => winBox(w, true)), ...offered.map((w) => winBox(w, !saved && !unticked.includes(w.fromId)))].join('');
   return `
   <form class="sheet-body bank-sheet" data-form="bank" data-id="${esc(entry.id)}" data-day="${esc(entry.day)}" novalidate>
     <h2 class="ck-title">🏦 ${dayTitle(entry.day, today)}</h2>

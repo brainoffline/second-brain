@@ -1343,9 +1343,9 @@ const winTitle = (item) => (item.kind === 'idea' ? views.ideaText(item, store.ex
 function showBankSheet() {
   if (!bankState) return;
   const saved = store.get(bankState.id);
-  const entry = bank.isBank(saved) ? saved : bankState.draft;
+  const entry = bank.sheetEntry(saved, bankState);
   const wins = bank.winsForBank(items(), entry.day, { exceptId: entry.id, titleOf: winTitle });
-  const body = sheet.open(bankViews.bankSheet(entry, { wins, today: bank.bankDay(new Date()), saved: bank.isBank(saved), strengths: strengthOptions() }), null, bankState.back);
+  const body = sheet.open(bankViews.bankSheet(entry, { wins, today: bank.bankDay(new Date()), saved: bank.isBank(saved), strengths: strengthOptions(), unticked: bankState.unticked ?? [] }), null, bankState.back);
   body.querySelector('form').addEventListener('submit', (event) => event.preventDefault());
 }
 
@@ -1574,13 +1574,14 @@ function bankFromForm() {
   const form = overlay.querySelector('form.bank-sheet');
   if (!form || !bankState || form.dataset.id !== bankState.id) return null;
   const saved = store.get(bankState.id);
-  const base = bank.isBank(saved) ? saved : bankState.draft;
+  const base = bank.sheetEntry(saved, bankState);
+  const unticked = [...form.querySelectorAll('input[name="win"]:not(:checked)')].map((el) => el.dataset.fromId).filter(Boolean);
   const ticked = [...form.querySelectorAll('input[name="win"]:checked')]
     .map((el) => ({ text: el.dataset.text, ...(el.dataset.fromId ? { fromId: el.dataset.fromId } : {}) }));
   const own = form.successOwn.value.split('\n').map((text) => ({ text }));
   const strengths = strengthsLib.readStrengths(checkedStrengths(form), base.strengths, strengthOptions());
   const next = bank.editBank(base, { effort: form.effort.value, progress: form.progress.value, success: [...ticked, ...own], strengths }, new Date());
-  return { next, saved: bank.isBank(saved) };
+  return { next, saved: bank.isBank(saved), unticked };
 }
 
 function commitBankForm() {
@@ -2255,8 +2256,8 @@ const actions = {
     } else {
       const read = bankFromForm();
       if (!read) return;
-      if (read.saved) save(read.next);
-      else bankState.draft = read.next;
+      // Kept aside, not saved: Close still leaves the store as it was.
+      bankState = { ...bankState, draft: read.next, edited: true, unticked: read.unticked };
       strengthsBack = () => showBankSheet();
     }
     strengthRows = strengthOptions().map(({ id, name, hidden }) => ({ id, name, hidden: Boolean(hidden) }));
