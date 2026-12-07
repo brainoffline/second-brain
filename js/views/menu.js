@@ -6,6 +6,7 @@
 import { esc } from '../views.js';
 import { MONTHS } from '../checkin.js';
 import { menuSections } from '../menu.js';
+import { strengthChips } from './strengths.js';
 
 export function whenLabel(when) {
   if (!when) return '';
@@ -58,8 +59,8 @@ export function menuScreen(items, now) {
 }
 
 // opts: { projects — active projects for the goal picker, linked — the win's own project even if
-// finished (so saving never drops the link), saved — already in the store }.
-export function winSheet(w, { projects = [], linked = null, saved = false } = {}) {
+// finished (so saving never drops the link), saved — already in the store, strengths — the strength list for the chips }.
+export function winSheet(w, { projects = [], linked = null, saved = false, strengths = null } = {}) {
   const choices = linked && !projects.some((p) => p.id === linked.id) ? [...projects, linked] : projects;
   const options = [`<option value=""${w.projectId ? '' : ' selected'}>None</option>`,
     ...choices.map((p) => `<option value="${esc(p.id)}"${p.id === w.projectId ? ' selected' : ''}>${esc(p.name)}</option>`)].join('');
@@ -71,6 +72,7 @@ export function winSheet(w, { projects = [], linked = null, saved = false } = {}
     <label class="field"><span class="field-label">Roughly when (a year is enough)</span>
       <input name="when" value="${esc(w.when ?? '')}" placeholder="2026" inputmode="numeric" autocomplete="off"></label>
     <label class="bank-win"><input type="checkbox" name="biggest"${w.biggest ? ' checked' : ''}> <span>⭐ Biggest</span></label>
+    ${strengths ? strengthChips(strengths, w.strengths ?? [], { label: 'Which strength?' }) : ''}
     <label class="field"><span class="field-label">For a goal (optional)</span>
       <select name="projectId">${options}</select></label>
     <label class="field"><span class="field-label">Note (optional)</span>

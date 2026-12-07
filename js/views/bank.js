@@ -5,6 +5,7 @@
 import { esc } from '../views.js';
 import { dayLabel } from '../checkin.js';
 import { biggestBlock } from './menu.js';
+import { strengthChips } from './strengths.js';
 
 export function bankCard({ banked = false } = {}) {
   return banked
@@ -38,7 +39,7 @@ function winBox(w, ticked) {
 }
 
 // opts: { wins — [{ text, fromId }] still to offer, today — the current bankDay(now), saved — already in the store }.
-export function bankSheet(entry, { wins = [], today, saved = false }) {
+export function bankSheet(entry, { wins = [], today, saved = false, strengths = null }) {
   const kept = (entry.success ?? []).filter((s) => s.fromId);
   const own = (entry.success ?? []).filter((s) => !s.fromId).map((s) => s.text).join('\n');
   const offered = wins.filter((w) => !kept.some((k) => k.fromId === w.fromId));
@@ -55,6 +56,7 @@ export function bankSheet(entry, { wins = [], today, saved = false }) {
     </fieldset>
     <label class="field"><span class="field-label">Progress</span>
       <textarea name="progress" rows="2" placeholder="What's a bit further along than yesterday?">${esc(entry.progress ?? '')}</textarea></label>
+    ${strengths ? strengthChips(strengths, entry.strengths ?? [], { label: 'What strength did today take?' }) : ''}
     <div class="actions">
       <button type="button" class="btn btn-strong" data-action="bank-save">Save</button>
       <button type="button" class="btn btn-quiet" data-action="close">Close</button>

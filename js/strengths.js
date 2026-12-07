@@ -92,3 +92,9 @@ export function evidence(items, id) {
       return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0;
     });
 }
+
+// What a sheet's chips mean on save: the ticked ones, plus ids this device doesn't know (never shown as chips).
+export function readStrengths(checked, previous, list) {
+  const unknown = (previous ?? []).filter((id) => !list.some((s) => s.id === id));
+  return cleanStrengths([...checked, ...unknown], list);
+}

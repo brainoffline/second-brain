@@ -95,3 +95,24 @@ test('escapes user text', () => {
   assert.doesNotMatch(evidenceSheet(list[0], [w]), /<b>x|<i>w/);
   assert.doesNotMatch(strengthsSheet(list), /<b>x/);
 });
+
+import { winSheet } from '../js/views/menu.js';
+import { bankSheet } from '../js/views/bank.js';
+
+test('winSheet offers strength chips under Biggest only when given the list', () => {
+  const w = win({ text: 'Booked movers' }, ['courage']);
+  const html = winSheet(w, { strengths: L });
+  assert.match(html, /Which strength\?/);
+  assert.match(html, /value="courage" checked/);
+  assert.ok(html.indexOf('name="biggest"') < html.indexOf('Which strength?'));
+  assert.doesNotMatch(winSheet(w), /strength-chips/);
+});
+
+test('bankSheet asks what strength today took, last before the buttons', () => {
+  const e = entry('2026-12-07', ['humour']);
+  const html = bankSheet(e, { today: '2026-12-07', strengths: L });
+  assert.match(html, /What strength did today take\?/);
+  assert.match(html, /value="humour" checked/);
+  assert.ok(html.indexOf('name="progress"') < html.indexOf('What strength') && html.indexOf('What strength') < html.indexOf('bank-save'));
+  assert.doesNotMatch(bankSheet(e, { today: '2026-12-07' }), /strength-chips/);
+});

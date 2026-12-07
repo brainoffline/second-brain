@@ -20,6 +20,8 @@ import * as stop from './stop.js';
 import * as stopViews from './views/stop.js';
 import * as menu from './menu.js';
 import * as menuViews from './views/menu.js';
+import * as strengthsLib from './strengths.js';
+import * as strengthViews from './views/strengths.js';
 import { buildIndex, search } from './search.js';
 import * as tasks from './tasks.js';
 import * as ideas from './ideas.js';
@@ -1240,6 +1242,8 @@ function saveProjectTask() {
 // ---------- brain mood ----------
 
 const dietOptions = () => checkin.dietList(settings());
+const strengthOptions = () => strengthsLib.strengthList(settings());
+const checkedStrengths = (form) => [...form.querySelectorAll('input[name="strength"]:checked')].map((el) => el.value);
 
 // Hidden while the first sync runs, so today's count includes moods made elsewhere.
 function todayCheckinCard(all, now, loading) {
@@ -1340,7 +1344,7 @@ function showBankSheet() {
   const saved = store.get(bankState.id);
   const entry = bank.isBank(saved) ? saved : bankState.draft;
   const wins = bank.winsForBank(items(), entry.day, { exceptId: entry.id, titleOf: winTitle });
-  const body = sheet.open(bankViews.bankSheet(entry, { wins, today: bank.bankDay(new Date()), saved: bank.isBank(saved) }), null, bankState.back);
+  const body = sheet.open(bankViews.bankSheet(entry, { wins, today: bank.bankDay(new Date()), saved: bank.isBank(saved), strengths: strengthOptions() }), null, bankState.back);
   body.querySelector('form').addEventListener('submit', (event) => event.preventDefault());
 }
 
@@ -1478,8 +1482,18 @@ function openMenu() {
 function showWin() {
   if (!winState) return;
   const linked = winState.draft.projectId ? store.get(winState.draft.projectId) : null;
-  const body = sheet.open(menuViews.winSheet(winState.draft, { projects: activeProjects(items()), linked: linked?.kind === 'project' ? linked : null, saved: winState.saved }), null, winState.back);
+  const body = sheet.open(menuViews.winSheet(winState.draft, { projects: activeProjects(items()), linked: linked?.kind === 'project' ? linked : null, saved: winState.saved, strengths: strengthOptions() }), null, winState.back);
   body.querySelector('form').addEventListener('submit', (event) => event.preventDefault());
+}
+
+// The open win sheet as a win (not saved), or null.
+function winFromForm() {
+  const form = overlay.querySelector('form.win-sheet');
+  if (!form || !winState) return null;
+  return menu.editWin(winState.draft, {
+    text: form.text.value, when: form.when.value, biggest: form.biggest.checked, projectId: form.projectId.value, note: form.note.value,
+    strengths: strengthsLib.readStrengths(checkedStrengths(form), winState.draft.strengths, strengthOptions()),
+  }, new Date());
 }
 
 function openWin(id, back = null) {
@@ -1536,7 +1550,8 @@ function openBankDay(day) {
 }
 
 // Reads the form into the entry. Returns the entry, or null when there was nothing to keep.
-function commitBankForm() {
+// The open bank sheet as an entry (not saved): { next, saved } or null.
+function bankFromForm() {
   const form = overlay.querySelector('form.bank-sheet');
   if (!form || !bankState || form.dataset.id !== bankState.id) return null;
   const saved = store.get(bankState.id);
@@ -1544,8 +1559,16 @@ function commitBankForm() {
   const ticked = [...form.querySelectorAll('input[name="win"]:checked')]
     .map((el) => ({ text: el.dataset.text, ...(el.dataset.fromId ? { fromId: el.dataset.fromId } : {}) }));
   const own = form.successOwn.value.split('\n').map((text) => ({ text }));
-  const next = bank.editBank(base, { effort: form.effort.value, progress: form.progress.value, success: [...ticked, ...own] }, new Date());
-  if (bank.isEmptyBank(next) && !bank.isBank(saved)) return null;
+  const strengths = strengthsLib.readStrengths(checkedStrengths(form), base.strengths, strengthOptions());
+  const next = bank.editBank(base, { effort: form.effort.value, progress: form.progress.value, success: [...ticked, ...own], strengths }, new Date());
+  return { next, saved: bank.isBank(saved) };
+}
+
+function commitBankForm() {
+  const read = bankFromForm();
+  if (!read) return null;
+  const { next } = read;
+  if (bank.isEmptyBank(next) && !read.saved) return null;
   save(next);
   return next;
 }
@@ -1616,6 +1639,44 @@ function saveDiet() {
   sheet.close();
   render();
   toast('Diet list saved');
+}
+
+// ---------- strengths editor (like diet) ----------
+
+let strengthRows = null; // [{ id|null, name, hidden? }]
+let strengthsBack = null; // reopens the win or bank sheet it came from
+
+function readStrengthRows() {
+  const form = overlay.querySelector('form.strengths-sheet');
+  if (!form || !strengthRows) return;
+  form.querySelectorAll('.ctx-row').forEach((row, i) => {
+    strengthRows[i] = { ...strengthRows[i], name: row.querySelector('[name="name"]').value.trim() };
+  });
+}
+
+function showStrengthsSheet() {
+  const body = sheet.open(strengthViews.strengthsSheet(strengthRows), () => { strengthRows = null; }, strengthsBack);
+  body.querySelector('form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    saveStrengths();
+  });
+  return body;
+}
+
+function saveStrengths() {
+  readStrengthRows();
+  const before = strengthOptions();
+  let list = strengthRows.filter((r) => r.id).map(({ id, name, hidden }) => ({
+    id, name: name || before.find((s) => s.id === id)?.name || id, ...(hidden ? { hidden: true } : {}),
+  }));
+  for (const r of strengthRows.filter((x) => !x.id && x.name)) {
+    list = strengthsLib.addStrength(list, r.name);
+    if (r.hidden) list = strengthsLib.setHidden(list, list.at(-1).id, true);
+  }
+  if (!saveSettings({ strengths: list })) return;
+  strengthRows = null;
+  sheet.close();
+  toast('Strengths saved');
 }
 
 // ---------- contexts editor ----------
@@ -1971,11 +2032,8 @@ const actions = {
     else openNewWin(menu.promoteDraft(source, new Date()), back);
   },
   'win-save'() {
-    const form = overlay.querySelector('form.win-sheet');
-    if (!form || !winState) return;
-    const next = menu.editWin(winState.draft, {
-      text: form.text.value, when: form.when.value, biggest: form.biggest.checked, projectId: form.projectId.value, note: form.note.value,
-    }, new Date());
+    const next = winFromForm();
+    if (!next) return;
     if (menu.isWin(next) || winState.saved) save(next);
     winState = null;
     sheet.close();
@@ -2155,6 +2213,36 @@ const actions = {
     if (!row || !window.confirm(`Remove ${[row.emoji, row.name].filter(Boolean).join(' ') || 'this one'}? Past check-ins keep it.`)) return;
     dietRows.splice(i, 1);
     showDietSheet();
+  },
+  'strengths-edit'() {
+    // Keep what was typed and ticked; the sheet comes back after the editor.
+    if (overlay.querySelector('form.win-sheet')) {
+      const next = winFromForm();
+      if (!next) return;
+      winState.draft = next;
+      strengthsBack = () => showWin();
+    } else {
+      const read = bankFromForm();
+      if (!read) return;
+      if (read.saved) save(read.next);
+      else bankState.draft = read.next;
+      strengthsBack = () => showBankSheet();
+    }
+    strengthRows = strengthOptions().map(({ id, name, hidden }) => ({ id, name, hidden: Boolean(hidden) }));
+    showStrengthsSheet();
+  },
+  'strength-add'() {
+    readStrengthRows();
+    strengthRows.push({ id: null, name: '', hidden: false });
+    const body = showStrengthsSheet();
+    body.querySelectorAll('.ctx-row [name="name"]')[strengthRows.length - 1]?.focus();
+  },
+  'strength-hide'(el) {
+    readStrengthRows();
+    const row = strengthRows[Number(el.dataset.index)];
+    if (!row) return;
+    row.hidden = !row.hidden;
+    showStrengthsSheet();
   },
   'contexts-edit'() {
     contextRows = contextList(settings()).map(({ id, emoji, name }) => ({ id, emoji, name }));

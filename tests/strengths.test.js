@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEFAULT_STRENGTHS, strengthList, visibleStrengths, cleanStrengths, addStrength, renameStrength, setHidden,
-  useDay, strengthRanks, topTwo, defaultWindow, evidence,
+  useDay, strengthRanks, topTwo, defaultWindow, evidence, readStrengths,
 } from '../js/strengths.js';
 import { newWin, editWin, binWin } from '../js/menu.js';
 import { newBank, editBank, binBank } from '../js/bank.js';
@@ -116,4 +116,11 @@ test('evidence newest first, wins and bank mixed', () => {
   const c = win({ text: 'c', when: '2026-11-15' }, ['courage']);
   const d = win({ text: 'd', when: '2026-11-20' }, ['humour']);
   assert.deepEqual(evidence([a, b, c, d], 'courage').map((i) => i.id), [b.id, c.id, a.id]);
+});
+
+test('hidden tags survive a save', () => {
+  const list = setHidden(L, 'humour', true);
+  assert.deepEqual(readStrengths(['humour'], ['humour', 'zz'], list), ['humour', 'zz']);
+  assert.deepEqual(readStrengths([], ['humour', 'zz'], list), ['zz']);
+  assert.deepEqual(readStrengths(['courage', 'persistence'], [], list), ['persistence', 'courage']);
 });
