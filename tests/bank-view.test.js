@@ -64,3 +64,12 @@ test('rereadLink is empty with no entries', () => {
   assert.equal(rereadLink({ hasAny: false }), '');
   assert.match(rereadLink({ hasAny: true }), /data-action="bank-reread"[^>]*>🏦 Before you choose: you've done hard things →</);
 });
+
+test('sheet titles: Tonight for the current bank day, the date for any other', () => {
+  const e = entry({});
+  assert.match(bankSheet(e, { wins: [], today: '2026-12-06' }), /🏦 Tonight</);
+  const other = bankSheet({ ...e, day: '2026-12-05' }, { wins: [], today: '2026-12-06' });
+  assert.match(other, /🏦 Sat 5 Dec</);
+  assert.doesNotMatch(other, /Last night/);
+  assert.match(bankDaySheet('2026-12-06', [], { today: '2026-12-06' }), /🏦 Tonight</);
+});

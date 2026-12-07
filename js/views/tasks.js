@@ -101,7 +101,7 @@ export function taskRow(task, items, now, contexts) {
 
 // opts: { context, extracted, contexts, loading, winsDay } — contexts is the settings list (contextList);
 // loading is true while the first sync runs; winsDay is the day the Wins section shows (default today).
-export function today(items, now, { context = null, contexts = [], loading = false, extracted = null, winsDay = null } = {}) {
+export function today(items, now, { context = null, contexts = [], loading = false, extracted = null, winsDay = null, hasBank = false } = {}) {
   const list = todayTasks(items, now, { context });
   const todayKey = dayKey(now);
   return `
@@ -113,7 +113,7 @@ export function today(items, now, { context = null, contexts = [], loading = fal
       : loading ? LOADING_NOTE : '<p class="empty">Nothing for today. Capture something above.</p>'}
   </section>
   ${list.length ? `<button class="pick" data-action="pick">${ICONS.dice}<span>Pick one for me</span></button>` : ''}
-  ${loading && !winsOn(items, winsDay ?? todayKey).length ? '' : winsSection(items, winsDay ?? todayKey, todayKey, extracted)}`;
+  ${loading && !winsOn(items, winsDay ?? todayKey).length ? '' : winsSection(items, winsDay ?? todayKey, todayKey, extracted, { hasBank })}`;
 }
 
 // ---------- wins ----------
@@ -122,7 +122,7 @@ const timeOf = (iso) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', 
 
 // Done tasks and done ideas for `day`, newest first; ‹ › step days, › stops at today.
 // extracted: Map id -> extracted record, for ideas with no words of their own.
-export function winsSection(items, day, todayKey, extracted = null) {
+export function winsSection(items, day, todayKey, extracted = null, { hasBank = false } = {}) {
   const wins = winsOn(items, day);
   const isToday = day === todayKey;
   const heading = isToday ? `🏆 Wins today${wins.length ? ` · ${wins.length}` : ''}` : `🏆 Wins · ${dayLabel(day)}`;
@@ -141,6 +141,10 @@ export function winsSection(items, day, todayKey, extracted = null) {
       <button class="wins-step" data-action="wins-day" data-step="-1" aria-label="Earlier day">‹</button>
       <h2>${heading}</h2>
       <button class="wins-step" data-action="wins-day" data-step="1" aria-label="Later day"${isToday ? ' disabled' : ''}>›</button>
+    </div>
+    <div class="wins-bank">
+      <button type="button" class="link" data-action="bank-open" data-day="${esc(day)}">+ Bank</button>
+      ${hasBank ? '<button type="button" class="link" data-action="bank-reread">🏦 Bank</button>' : ''}
     </div>
     ${wins.length
       ? `<ul class="list">${rows}</ul>`

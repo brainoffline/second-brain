@@ -14,6 +14,8 @@ import * as ideaViews from './views/ideas.js';
 import * as searchViews from './views/search.js';
 import * as checkinViews from './views/checkin.js';
 import * as checkin from './checkin.js';
+import * as bank from './bank.js';
+import * as bankViews from './views/bank.js';
 import { buildIndex, search } from './search.js';
 import * as tasks from './tasks.js';
 import * as ideas from './ideas.js';
@@ -362,7 +364,7 @@ function render() {
     const all = items();
     const loading = firstLoad();
     const view = {
-      today: () => todayCheckinCard(all, now, loading) + taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()), loading, winsDay: winsDay(now) }),
+      today: () => todayBankCard(all, now, loading) + todayCheckinCard(all, now, loading) + taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()), loading, winsDay: winsDay(now), hasBank: bank.hasBank(all) }),
       inbox: () => views.inbox(all, store.allExtracted(), { loading }),
       tasks: () => taskViews.tasksScreen(all, now, { context: state.tasksContext, contexts: contextList(settings()), mode: state.tasksMode, extracted: store.allExtracted(), projectsHtml: projectViews.projectStrip(all), loading }),
       ideas: () => ideaViews.ideasScreen(all, { show: state.ideasShow, context: state.ideasContext, contexts: contextList(settings()), extracted: store.allExtracted(), loading }),
@@ -1237,6 +1239,12 @@ function todayCheckinCard(all, now, loading) {
   return checkinViews.moodCard({ todayCount: checkin.answeredOn(all, checkin.dayKey(now)), hasAny: all.some(checkin.isEntry) });
 }
 
+// The evening card: 18:00–03:59 only, about bankDay(now). Nothing at other times.
+function todayBankCard(all, now, loading) {
+  if (loading || !bank.isEvening(now)) return '';
+  return bankViews.bankCard({ banked: bank.bankFor(all, bank.bankDay(now)).length > 0 });
+}
+
 // The grid opens on the newest day (right); a re-draw keeps where it was scrolled.
 function keepPatternsScroll(before) {
   const box = state.view === 'patterns' && app.querySelector('.pat-scroll');
@@ -1309,6 +1317,61 @@ function showCheckinSheet({ top = false, focus = null } = {}) {
   form.addEventListener('submit', (event) => event.preventDefault());
   form.addEventListener('change', commitCheckinForm);
   return body;
+}
+
+// ---------- Confidence Bank ----------
+
+// The entry being written: { id, draft, back }. Nothing is saved until Save;
+// Close, the backdrop and Escape all leave the store as it was.
+let bankState = null;
+
+const winTitle = (item) => (item.kind === 'idea' ? views.ideaText(item, store.extracted(item.id)) : '') || item.text || '';
+
+function showBankSheet() {
+  if (!bankState) return;
+  const saved = store.get(bankState.id);
+  const entry = bank.isBank(saved) ? saved : bankState.draft;
+  const wins = bank.winsForBank(items(), entry.day, { exceptId: entry.id, titleOf: winTitle });
+  const body = sheet.open(bankViews.bankSheet(entry, { wins, today: bank.bankDay(new Date()), saved: bank.isBank(saved) }), null, bankState.back);
+  body.querySelector('form').addEventListener('submit', (event) => event.preventDefault());
+}
+
+// A new entry: for bankDay(now), or for `day`. "+ Bank" on today's Wins
+// between 00:00 and 03:59 means last night, like the evening card.
+function openNewBank(day = null, back = null) {
+  const now = new Date();
+  const today = checkin.dayKey(now);
+  if (day && day > today) return;
+  const onDay = !day || day === today ? bank.bankDay(now) : day;
+  const draft = bank.newBank(now, { day: onDay });
+  bankState = { id: draft.id, draft, back };
+  showBankSheet();
+}
+
+function openBank(id, back = null) {
+  const entry = store.get(id);
+  if (!bank.isBank(entry)) return;
+  bankState = { id, draft: entry, back };
+  showBankSheet();
+}
+
+function openBankDay(day) {
+  sheet.open(bankViews.bankDaySheet(day, bank.bankFor(items(), day), { today: bank.bankDay(new Date()) }));
+}
+
+// Reads the form into the entry. Returns the entry, or null when there was nothing to keep.
+function commitBankForm() {
+  const form = overlay.querySelector('form.bank-sheet');
+  if (!form || !bankState || form.dataset.id !== bankState.id) return null;
+  const saved = store.get(bankState.id);
+  const base = bank.isBank(saved) ? saved : bankState.draft;
+  const ticked = [...form.querySelectorAll('input[name="win"]:checked')]
+    .map((el) => ({ text: el.dataset.text, ...(el.dataset.fromId ? { fromId: el.dataset.fromId } : {}) }));
+  const own = form.successOwn.value.split('\n').map((text) => ({ text }));
+  const next = bank.editBank(base, { effort: form.effort.value, progress: form.progress.value, success: [...ticked, ...own] }, new Date());
+  if (bank.isEmptyBank(next) && !bank.isBank(saved)) return null;
+  save(next);
+  return next;
 }
 
 // Typed fields are kept as they change, and before anything else touches the check-in.
@@ -1700,6 +1763,24 @@ const actions = {
     saveTask(tasks.reopenTask(task, new Date()), task);
     sheet.close();
     toast('Back on your list');
+  },
+  'bank-open'(el) {
+    const { day } = el.dataset;
+    openNewBank(day ?? null, day && el.closest('.bank-day') ? () => openBankDay(day) : null);
+  },
+  'bank-edit'(el) {
+    const entry = store.get(el.dataset.id);
+    if (bank.isBank(entry)) openBank(entry.id, el.closest('.bank-day') ? () => openBankDay(entry.day) : null);
+  },
+  'bank-day'() { openBankDay(bank.bankDay(new Date())); },
+  'bank-save'() { commitBankForm(); bankState = null; sheet.close(); render(); },
+  'bank-bin'() {
+    const entry = bankState && store.get(bankState.id);
+    if (!bank.isBank(entry) || !window.confirm('Remove this entry from the bank?')) return;
+    save(bank.binBank(entry, new Date()));
+    bankState = null;
+    sheet.close();
+    render();
   },
   'checkin-open'() { openNewMood(); },
   'checkin-day'(el) { openMoodDay(el.dataset.day); },

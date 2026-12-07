@@ -124,3 +124,12 @@ test('a done task sheet offers Not done after all', () => {
   assert.match(html, /data-action="task-reopen" data-id="t"/);
   assert.match(html, /Not done after all/);
 });
+
+test('winsSection shows + Bank always and 🏦 Bank only when hasBank', () => {
+  const without = winsSection([], '2026-12-06', '2026-12-06', null, { hasBank: false });
+  assert.match(without, /data-action="bank-open" data-day="2026-12-06"[^>]*>\+ Bank</);
+  assert.doesNotMatch(without, /bank-reread/);
+  const withBank = winsSection([], '2026-12-01', '2026-12-06', null, { hasBank: true });
+  assert.match(withBank, /data-action="bank-open" data-day="2026-12-01"/);
+  assert.match(withBank, /data-action="bank-reread"[^>]*>🏦 Bank</);
+});

@@ -3,7 +3,7 @@
 // through data-action. No counts anywhere: evidence, not a score.
 
 import { esc } from '../views.js';
-import { dayLabel, shiftDay } from '../checkin.js';
+import { dayLabel } from '../checkin.js';
 
 export function bankCard({ banked = false } = {}) {
   return banked
@@ -24,11 +24,8 @@ export function bankCard({ banked = false } = {}) {
   </section>`;
 }
 
-function dayTitle(day, today) {
-  if (day === today) return 'Today';
-  if (day === shiftDay(today, -1)) return `Last night <span class="muted">${esc(dayLabel(day))}</span>`;
-  return esc(dayLabel(day));
-}
+// `today` is the current bank day (bankDay(now)), so after midnight "Tonight" is still last night.
+const dayTitle = (day, today) => (day === today ? 'Tonight' : esc(dayLabel(day)));
 
 const lines = (s) => String(s ?? '').split('\n').map((l) => l.trim()).filter(Boolean);
 
@@ -38,7 +35,7 @@ function winBox(w) {
           <span>${esc(w.text)}</span></label>`;
 }
 
-// opts: { wins — [{ text, fromId }] still to offer, today — calendar 'YYYY-MM-DD', saved — already in the store }.
+// opts: { wins — [{ text, fromId }] still to offer, today — the current bankDay(now), saved — already in the store }.
 export function bankSheet(entry, { wins = [], today, saved = false }) {
   const kept = (entry.success ?? []).filter((s) => s.fromId);
   const own = (entry.success ?? []).filter((s) => !s.fromId).map((s) => s.text).join('\n');
