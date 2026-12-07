@@ -4,6 +4,7 @@
 // `{ kind: 'system', versions: [{ n, text, learned, at }], … }`. A system is
 // only ever adjusted, rested or deleted; it never "fails". Pure logic, no I/O.
 import { dayKey } from './checkin.js';
+import { newTask, dropTask } from './tasks.js';
 
 export const OBSTACLES = Object.freeze([
   ['memory', 'Memory', 'I forgot'],
@@ -67,3 +68,84 @@ export function editSetback(s, patch, now) {
 export const binSetback = (s, now) => ({ ...s, binnedAt: now.toISOString(), updatedAt: now.toISOString() });
 export const isSetback = (i) => i?.kind === 'setback' && !i.binnedAt;
 export const isEmptySetback = (s) => SETBACK_TEXT.every((k) => !text(s[k])) && !(s.obstacles ?? []).length;
+
+// ---------- systems ----------
+
+export function newSystem(systemText, obstacles, now, { rand = Math.random } = {}) {
+  const iso = now.toISOString();
+  return {
+    id: stopId('system', now, rand), kind: 'system', obstacles: knownObstacles(obstacles),
+    versions: [{ n: 1, text: text(systemText), learned: '', at: iso }],
+    status: 'active', checkTaskId: null, workingSince: null, createdAt: iso, updatedAt: iso,
+  };
+}
+
+export const currentVersion = (sys) => sys.versions[sys.versions.length - 1];
+export const isSystem = (i) => i?.kind === 'system' && !i.binnedAt && Array.isArray(i.versions) && i.versions.length > 0;
+
+const touch = (sys, patch, now) => ({ ...sys, ...patch, updatedAt: now.toISOString() });
+
+export function adjustSystem(sys, systemText, learned, now) {
+  const v = { n: currentVersion(sys).n + 1, text: text(systemText), learned: text(learned), at: now.toISOString() };
+  return touch(sys, { versions: [...sys.versions, v], workingSince: null, status: 'active' }, now);
+}
+
+export const restSystem = (sys, now) => touch(sys, { status: 'resting' }, now);
+export const wakeSystem = (sys, now) => touch(sys, { status: 'active' }, now);
+export const markWorking = (sys, now) => (sys.workingSince ? sys : touch(sys, { workingSince: now.toISOString() }, now));
+export const binSystem = (sys, now) => touch(sys, { binnedAt: now.toISOString() }, now);
+
+const newestUpdated = (a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0);
+export const activeSystems = (items) => items.filter((i) => isSystem(i) && i.status !== 'resting').sort(newestUpdated);
+export const restingSystems = (items) => items.filter((i) => isSystem(i) && i.status === 'resting').sort(newestUpdated);
+export const matchingSystems = (items, obstacles) => activeSystems(items).filter((s) => s.obstacles.some((o) => obstacles.includes(o)));
+
+export const setbacksFor = (items, systemId) => items
+  .filter((i) => isSetback(i) && i.systemId === systemId)
+  .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+
+// ---------- check tasks ----------
+
+export function newCheckTask(sys, now, id) {
+  return { ...newTask({ text: `Check: ${currentVersion(sys).text}`, timeframe: 'week' }, now, id), checkSystemId: sys.id };
+}
+
+const openCheckTask = (sys, items) => {
+  const t = sys.checkTaskId && items.find((i) => i.id === sys.checkTaskId);
+  return t && t.kind === 'task' && t.state === 'open' ? t : null;
+};
+
+// Everything a finished flow writes: [system?, setback, task?], or [] when there is nothing to keep.
+// choice: { kind: 'new', text } | { kind: 'adjust', systemId, text, learned } | { kind: 'none' }.
+export function finishSetback(draft, { items, now, choice, checkBack = false, taskId }) {
+  const wanted = choice && choice.kind !== 'none' && text(choice.text) ? choice : null;
+  if (!wanted && isEmptySetback(draft)) return [];
+  let sys = null;
+  if (wanted?.kind === 'new') sys = newSystem(wanted.text, draft.obstacles, now);
+  if (wanted?.kind === 'adjust') {
+    const existing = items.find((i) => i.id === wanted.systemId && isSystem(i));
+    if (existing) sys = adjustSystem(existing, wanted.text, wanted.learned, now);
+  }
+  const setback = editSetback(draft, { systemId: sys?.id ?? null }, now);
+  if (!sys) return [setback];
+  if (checkBack && !openCheckTask(sys, items)) {
+    const task = newCheckTask(sys, now, taskId);
+    return [{ ...sys, checkTaskId: task.id }, setback, task];
+  }
+  return [sys, setback];
+}
+
+// A check task just ticked done (from anywhere): its system, marked working, or null.
+export function checkDone(task, prevTask, items, now) {
+  if (!task?.checkSystemId || task.state !== 'done' || prevTask?.state === 'done') return null;
+  const sys = items.find((i) => i.id === task.checkSystemId);
+  if (!isSystem(sys)) return null;
+  return touch(markWorking(sys, now), { checkTaskId: sys.checkTaskId === task.id ? null : sys.checkTaskId }, now);
+}
+
+// Resting or deleting a system: the system, plus its open check task dropped.
+export function systemChange(sys, change, items, now) {
+  const next = change === 'bin' ? binSystem(sys, now) : restSystem(sys, now);
+  const task = openCheckTask(sys, items);
+  return task ? [{ ...next, checkTaskId: null }, dropTask(task, now)] : [next];
+}
