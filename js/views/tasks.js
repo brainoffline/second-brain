@@ -13,6 +13,8 @@ import { hasBank } from '../bank.js';
 import { rereadLink } from './bank.js';
 import { isSystem } from '../stop.js';
 import { checkCard } from './stop.js';
+import { hasBiggest } from '../menu.js';
+import { promoteButton } from './menu.js';
 import { dayKey, dayLabel } from '../checkin.js';
 import { ideaMedia, contextChips, gridHtml, projectChips, waitChip, whenChips, urgencyChip } from './task-fields.js';
 
@@ -67,7 +69,7 @@ export function letGoCard(item) {
 // (letGo: false on Tasks — that nudge belongs to Today and the Grid).
 function nextCard(items, now, { letGo = true } = {}) {
   const stale = [...expiredTasks(items, now)].sort(byTimeframeSetAt)[0];
-  if (stale) return stillWantCard(stale, now, { hasBank: hasBank(items), system: items.find((i) => i.id === stale.checkSystemId) });
+  if (stale) return stillWantCard(stale, now, { hasBank: hasBank(items) || hasBiggest(items), system: items.find((i) => i.id === stale.checkSystemId) });
   const waiting = followUpsDue(items, now)[0];
   if (waiting) return followUpCard(waiting, items, now);
   const nudge = letGo && letGoNudges(items, now)[0];
@@ -151,6 +153,7 @@ export function winsSection(items, day, todayKey, extracted = null, { hasBank = 
     </div>
     <div class="wins-bank">
       <button type="button" class="link" data-action="bank-open" data-day="${esc(day)}">+ Bank</button>
+      <button type="button" class="link" data-action="menu-open">Menu</button>
       ${hasBank ? '<button type="button" class="link" data-action="bank-reread">🏦 Bank</button>' : ''}
     </div>
     ${wins.length
@@ -160,13 +163,15 @@ export function winsSection(items, day, todayKey, extracted = null, { hasBank = 
 }
 
 // A done task, opened from Wins: what it was, when, and the way back.
-export function doneTaskSheet(task) {
+// opts.existing: the win already made from this task, if any.
+export function doneTaskSheet(task, { existing } = {}) {
   return `
   <div class="sheet-body done-sheet" data-id="${esc(task.id)}">
     <div class="card-label">Done${task.doneAt ? ` · ${esc(dayLabel(dayKey(new Date(task.doneAt))))} ${esc(timeOf(task.doneAt))}` : ''}</div>
     <div class="pick-title">${itemTitle(task)}</div>
     ${task.firstStep ? `<div class="pick-step">First: ${esc(task.firstStep)}</div>` : ''}
     ${mediaHtml(task)}
+    <div class="actions">${promoteButton(existing, { kind: 'task', id: task.id })}</div>
     <div class="actions">
       <button type="button" class="btn" data-action="task-reopen" data-id="${esc(task.id)}">Not done after all</button>
       <button type="button" class="btn btn-quiet" data-action="close">Close</button>
@@ -327,7 +332,7 @@ export function taskSheet(task, ctx) {
       <input name="text" value="${esc(task.text)}" autocomplete="off" placeholder="What will you do?"></label>
     <label class="field"><span class="field-label">Smallest first step (optional)</span>
       <input name="firstStep" value="${esc(task.firstStep ?? '')}" autocomplete="off" placeholder="Just the first bit"></label>
-    ${rereadLink({ hasAny: hasBank(items ?? []) })}
+    ${rereadLink({ hasAny: hasBank(items ?? []) || hasBiggest(items ?? []) })}
     ${whenChips(task.timeframe, 'sheet')}
     <div class="process-extras">
       <div class="chips">${contextChips(task.contexts ?? [], [], contexts, 'sheet')}</div>

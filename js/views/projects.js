@@ -7,6 +7,8 @@ import { ideaKindLabel } from '../ideas.js';
 import { activeProjects, projectProgress, projectGroups, linkedIdeas, needsNextStep } from '../projects.js';
 import { taskRow } from './tasks.js';
 import { whenChips } from './task-fields.js';
+import { projectWins, hasBiggest, winFrom } from '../menu.js';
+import { promoteButton } from './menu.js';
 
 const STATUS_LABEL = { active: 'Active', someday: 'Someday', done: 'Done' };
 const tasksText = ({ done, total }) => (total ? `${done} of ${total} task${total === 1 ? '' : 's'}` : 'No tasks yet');
@@ -82,6 +84,10 @@ export function projectPage(project, items, now, { contexts = [], extracted = nu
     </div>
     <span class="chip status-chip status-${esc(project.status)}">${esc(STATUS_LABEL[project.status] ?? project.status)}</span>
     ${project.goal ? `<p class="project-goal">${esc(project.goal)}</p>` : ''}
+    ${project.status === 'done' || projectWins(items, project.id).length || hasBiggest(items) ? `<div class="actions project-wins">
+      ${project.status === 'done' ? promoteButton(winFrom(items, 'project', project.id), { kind: 'project', id: project.id }) : ''}
+      ${projectWins(items, project.id).length || hasBiggest(items) ? `<button type="button" class="link" data-action="win-read" data-id="${esc(project.id)}">Read my wins for this</button>` : ''}
+    </div>` : ''}
     <div class="project-progress">
       <div class="pbar big" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent(progress)}" aria-label="Progress"><b style="width:${percent(progress)}%"></b></div>
       <div class="project-progress-text">${esc(tasksText(progress))}</div>

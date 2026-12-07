@@ -10,6 +10,8 @@ import { waitingLabel } from '../waiting.js';
 import { contextFilter } from './tasks.js';
 import { extractedHtml } from './process.js';
 import { contextChips, gridHtml, projectChips, waitChip } from './task-fields.js';
+import { winFrom } from '../menu.js';
+import { promoteButton } from './menu.js';
 
 const SHOWS = [['all', 'All'], ['links', 'Links'], ['photos', 'Photos'], ['voice', 'Voice'], ['drawings', 'Drawings'], ['done', 'Done']];
 
@@ -143,6 +145,7 @@ export function ideaSheet(idea, ctx) {
       <div class="card-label">${esc(ideaKindLabel(idea))}</div>
       ${idea.status === 'kept' ? `<button type="button" class="chip${isDoneIdea(idea) ? ' on' : ''}" data-action="idea-done" aria-pressed="${isDoneIdea(idea)}">✓ Done</button>` : ''}
     </div>
+    ${isDoneIdea(idea) ? `<div class="actions">${promoteButton(winFrom(items ?? [], 'idea', idea.id), { kind: 'idea', id: idea.id })}</div>` : ''}
     ${idea.status === 'kept' && ideaReadyToBeDone(idea, items) ? '<button type="button" class="suggest-done" data-action="idea-done">Mark this idea done?</button>' : ''}
     ${linkHtml(idea, extracted)}
     ${mediaHtml(idea)}

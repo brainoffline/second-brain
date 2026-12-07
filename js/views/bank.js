@@ -4,6 +4,7 @@
 
 import { esc } from '../views.js';
 import { dayLabel } from '../checkin.js';
+import { biggestBlock } from './menu.js';
 
 export function bankCard({ banked = false } = {}) {
   return banked
@@ -93,10 +94,12 @@ export function bankDaySheet(day, entries, { today }) {
 }
 
 // Read-only: entries to reread before something hard. opts.more: offer another three.
-export function rereadSheet(entries, { more = false } = {}) {
+// opts.biggest: Biggest wins to show first (first page only).
+export function rereadSheet(entries, { more = false, biggest = [] } = {}) {
   return `
   <div class="sheet-body bank-reread">
     <h2 class="ck-title">🏦 You've done hard things</h2>
+    ${biggestBlock(biggest)}
     ${entries.map((e) => `
     <article class="card bank-read">
       <div class="card-label">${esc(dayLabel(e.day))}</div>

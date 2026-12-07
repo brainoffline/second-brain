@@ -3,6 +3,7 @@
 
 import { localDay, inspirationPages } from './model.js';
 import { systemsSection } from './views/stop.js';
+import { menuCard } from './views/menu.js';
 import { inboxIdeas, ideaKindLabel } from './ideas.js';
 import { renderPage } from './page.js';
 import { pageArt, artFor } from './page-art.js';
@@ -225,9 +226,9 @@ function artBlock(page) {
 export function inspire(items) {
   const pages = inspirationPages(items);
   if (!pages.length) {
-    return `${systemsSection(items)}<section><h2>Inspiration</h2><p class="empty">One-page things worth coming back to. Send a capture here from the Inbox with "Inspire".</p></section>`;
+    return `${menuCard()}${systemsSection(items)}<section><h2>Inspiration</h2><p class="empty">One-page things worth coming back to. Send a capture here from the Inbox with "Inspire".</p></section>`;
   }
-  return `${systemsSection(items)}<section><h2>Inspiration</h2><div class="ins-grid">${pages.map((page) => {
+  return `${menuCard()}${systemsSection(items)}<section><h2>Inspiration</h2><div class="ins-grid">${pages.map((page) => {
     const art = artBlock(page);
     return `
     <button class="ins-card art-${art.kind}" data-action="page-open" data-id="${esc(page.id)}">
