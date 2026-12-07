@@ -24,6 +24,7 @@ import * as strengthsLib from './strengths.js';
 import * as strengthViews from './views/strengths.js';
 import { buildIndex, search } from './search.js';
 import * as tasks from './tasks.js';
+import { readLowDay, writeLowDay } from './lowday.js';
 import * as ideas from './ideas.js';
 import { resolveFollowUp, waitOnExternal, waitOnItem, stopWaiting, waitingLabel, releasedNow } from './waiting.js';
 import { answerLetGo, placeOnGrid, quadrantOf, QUADRANTS } from './grid.js';
@@ -975,7 +976,7 @@ function saveTaskFromIdea() {
   const now = new Date();
   let task = tasks.newTask({
     text, firstStep: draft.firstStep.trim(), timeframe: draft.timeframe, sourceIdeaId: idea.id,
-    projectId: draft.projectId, contexts: draft.contexts, remindAt: draft.remindAt,
+    projectId: draft.projectId, contexts: draft.contexts, remindAt: draft.remindAt, lowDay: draft.lowDay,
   }, now, crypto.randomUUID());
   if (draft.important != null && draft.urgentByHand) {
     task = placeOnGrid(task, QUADRANTS.find((q) => q.important === draft.important && q.urgent === draft.urgent).id, now);
@@ -1946,6 +1947,7 @@ const actions = {
     if (id) placeFromGrid(id, el.dataset.quadrant || null);
   },
   'sheet-when'(el) { changeTask((task, now) => tasks.setTimeframe(task, el.dataset.timeframe, now)); },
+  'sheet-lowday'() { changeTask((task, now) => tasks.editTask(task, { lowDay: !task.lowDay }, now)); },
   'sheet-urgent'() { changeTask((task, now) => tasks.setUrgent(task, !task.urgent, now)); },
   'sheet-grid'(el) {
     const q = el.dataset.quadrant;
@@ -2329,6 +2331,7 @@ const actions = {
       (idea, now) => placeOnGrid(idea, quadrantOf(idea) === q ? null : q, now),
     );
   },
+  'process-lowday'() { changeProcessing((draft) => { draft.lowDay = !draft.lowDay; }); },
   'process-urgent'() {
     changeProcessing((draft) => { draft.urgent = !processViews.draftUrgent(draft); draft.urgentByHand = true; });
   },
@@ -2383,10 +2386,29 @@ const actions = {
       releaseWaiters();
     }
   },
+  // The first pick of the day asks "Low day?"; the answer is kept on this device for the day.
   pick(el) {
-    const item = tasks.pickOne(items(), new Date(), Math.random, el.dataset.not ?? null);
+    const now = new Date();
+    const lowDay = readLowDay(globalThis.localStorage, checkin.dayKey(now));
+    if (lowDay === null) {
+      if (!tasks.pickOne(items(), now)) { toast('Nothing to pick from yet'); return; }
+      sheet.open(taskViews.lowDayAsk());
+      return;
+    }
+    const item = tasks.pickOne(items(), now, Math.random, el.dataset.not ?? null, { lowDay });
     if (!item) { toast('Nothing to pick from yet'); return; }
-    sheet.open(taskViews.pickSheet(item, { hasBank: bank.hasBank(items()) || menu.hasBiggest(items()) }));
+    sheet.open(taskViews.pickSheet(item, { hasBank: bank.hasBank(items()) || menu.hasBiggest(items()), lowDay }));
+  },
+  'lowday-answer'(el) {
+    writeLowDay(globalThis.localStorage, checkin.dayKey(new Date()), el.dataset.low === 'yes');
+    actions.pick({ dataset: {} });
+  },
+  'pick-lowday'(el) {
+    const day = checkin.dayKey(new Date());
+    const low = !readLowDay(globalThis.localStorage, day);
+    writeLowDay(globalThis.localStorage, day, low);
+    // Turning a low day on may keep the 🌱 task showing; turning it off moves on.
+    actions.pick({ dataset: low ? {} : { not: el.dataset.id } });
   },
   async 'ms-signin'() {
     if (!msAuth) return;
