@@ -215,3 +215,31 @@ test('pick one avoids the task already showing when there is another', () => {
   for (const r of [0, 0.5, 0.99]) assert.equal(pickOne([x, y], now, () => r, 'x').id, 'y');
   assert.equal(pickOne([x], now, () => 0, 'x').id, 'x', 'the only task can still be picked');
 });
+
+test('pickOne on a low day picks among 🌱 tasks', () => {
+  const now = at(2026, 12, 8);
+  const a = mk('today', now, {}, 'a');
+  const g = mk('today', now, { lowDay: true }, 'g');
+  for (const r of [0, 0.5, 0.99]) assert.equal(pickOne([a, g], now, () => r, null, { lowDay: true }).id, 'g');
+  assert.equal(pickOne([a, g], now, () => 0, null).id, 'a', 'not a low day: unchanged');
+});
+
+test('low day: the showing 🌱 task is skipped for another', () => {
+  const now = at(2026, 12, 8);
+  const a = mk('today', now, {}, 'a');
+  const g = mk('today', now, { lowDay: true }, 'g');
+  assert.equal(pickOne([a, g], now, () => 0, 'g', { lowDay: true }).id, 'a');
+});
+
+test('low day with no 🌱 tasks picks from all', () => {
+  const now = at(2026, 12, 8);
+  assert.equal(pickOne([mk('today', now, {}, 'a')], now, () => 0, null, { lowDay: true }).id, 'a');
+});
+
+test('lowDay is editable and only stored when set', () => {
+  const now = at(2026, 12, 8);
+  const t = mk('today', now);
+  assert.equal('lowDay' in t, false);
+  assert.equal(editTask(t, { lowDay: true }, now).lowDay, true);
+  assert.equal(mk('week', now, { lowDay: true }, 'u').lowDay, true);
+});

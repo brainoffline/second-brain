@@ -7,12 +7,12 @@ export const TIMEFRAME_LABEL = { today: 'Today', week: 'This week', month: 'This
 
 const DAY_MS = 86400000;
 const ROLLING_DAYS = { week: 7, month: 30 };
-const EDITABLE = ['text', 'firstStep', 'contexts', 'projectId', 'remindAt', 'calendarEventId', 'waitingOn'];
+const EDITABLE = ['text', 'firstStep', 'contexts', 'projectId', 'remindAt', 'calendarEventId', 'waitingOn', 'lowDay'];
 
 export const guessUrgent = (timeframe) => timeframe === 'today' || timeframe === 'week';
 
 export function newTask(
-  { text, firstStep = '', timeframe, sourceIdeaId = null, projectId = null, contexts = [], important = null, remindAt = null },
+  { text, firstStep = '', timeframe, sourceIdeaId = null, projectId = null, contexts = [], important = null, remindAt = null, lowDay = false },
   now,
   id,
 ) {
@@ -24,6 +24,7 @@ export function newTask(
     urgent: guessUrgent(timeframe), urgentIsGuess: true,
     waitingOn: null, calendarEventId: null, doneAt: null,
     createdAt: iso, updatedAt: iso,
+    ...(lowDay ? { lowDay: true } : {}),
   };
 }
 
@@ -108,9 +109,12 @@ export function answerStillWant(task, choice, now) {
 }
 
 // notId: the task already showing; skipped when there is another to pick.
-export function pickOne(items, now, rng = Math.random, notId = null) {
+// lowDay: pick among 🌱 tasks when there are any, else from all.
+export function pickOne(items, now, rng = Math.random, notId = null, { lowDay = false } = {}) {
   const today = todayTasks(items, now);
-  const choices = today.length > 1 ? today.filter((t) => t.id !== notId) : today;
+  const all = today.length > 1 ? today.filter((t) => t.id !== notId) : today;
+  const easy = lowDay ? all.filter((t) => t.lowDay) : [];
+  const choices = easy.length ? easy : all;
   return choices.length ? choices[Math.floor(rng() * choices.length)] : null;
 }
 
