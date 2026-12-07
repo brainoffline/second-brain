@@ -7,7 +7,7 @@ import { ideaKindLabel } from '../ideas.js';
 import { safeHref } from './ideas.js';
 import { guessUrgent } from '../tasks.js';
 import { QUADRANTS, quadrantOf } from '../grid.js';
-import { ideaMedia, contextChips, gridHtml, projectChips, waitChip, whenChips, urgencyChip } from './task-fields.js';
+import { ideaMedia, contextChips, gridHtml, projectChips, waitChip, whenChips, urgencyChip, lowDayChip } from './task-fields.js';
 
 const CHOICES = [
   ['task', '✅', 'Task'],
@@ -93,6 +93,7 @@ export function taskDraft(idea, extracted) {
     projectId: idea.projectId ?? null,
     waitingWhat: idea.waitingOn?.type === 'external' ? idea.waitingOn.what : '',
     remindAt: null,
+    lowDay: false,
   };
 }
 
@@ -129,6 +130,7 @@ export function taskDetailsSheet(idea, ctx) {
       <div class="chips">${contextChips(draft.contexts, [], contexts, 'process')}</div>
       ${gridHtml(draftQuadrant(draft, urgent), guessing ? urgent : null, 'process')}
       <div class="chips">${urgencyChip(urgent, guessing, 'process')}${projectChips(draft.projectId, projects, showProjects, 'process')}${waitChip(draft.waitingWhat, 'process')}</div>
+      <div class="chips">${lowDayChip(Boolean(draft.lowDay), 'process')}</div>
     </div>
     ${reminderPicker(now, draft.remindAt)}
     <div class="process-choices process-save">

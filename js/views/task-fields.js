@@ -60,3 +60,6 @@ export function urgencyChip(urgent, guessing, prefix) {
   if (urgent == null) return '';
   return `<button type="button" class="chip urgent-chip${guessing ? ' guessed' : ' on'}" data-action="${prefix}-urgent" aria-label="${urgent ? 'Urgent' : 'Not urgent'}${guessing ? ', a guess. Tap to flip' : ''}">⏱ ${urgent ? 'Urgent' : 'Not urgent'}${guessing ? ' <i>guess</i>' : ''}</button>`;
 }
+
+// 🌱 good on a low day: on the task sheet (saved at once) and the "Make it a task" step.
+export const lowDayChip = (on, prefix) => `<button type="button" class="chip lowday-chip${on ? ' on' : ''}" data-action="${prefix}-lowday" aria-pressed="${on}">🌱 Good on a low day</button>`;

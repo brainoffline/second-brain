@@ -16,7 +16,7 @@ import { checkCard } from './stop.js';
 import { hasBiggest } from '../menu.js';
 import { promoteButton } from './menu.js';
 import { dayKey, dayLabel } from '../checkin.js';
-import { ideaMedia, contextChips, gridHtml, projectChips, waitChip, whenChips, urgencyChip } from './task-fields.js';
+import { ideaMedia, contextChips, gridHtml, projectChips, waitChip, whenChips, urgencyChip, lowDayChip } from './task-fields.js';
 
 const byTimeframeSetAt = (a, b) => (a.timeframeSetAt < b.timeframeSetAt ? -1 : a.timeframeSetAt > b.timeframeSetAt ? 1 : 0);
 
@@ -96,6 +96,7 @@ export function taskRow(task, items, now, contexts) {
     mediaMark(task),
     task.remindAt ? `<span class="when">${ICONS.bell}${esc(whenLabel(task.remindAt, now))}</span>` : '',
     task.waitingOn ? `<span class="when">${esc(waitingLabel(task, items, now))}</span>` : '',
+    task.lowDay ? '<span class="when" role="img" aria-label="Good on a low day">🌱</span>' : '',
   ].join('');
   return `
   <li class="row task" data-id="${esc(task.id)}">
@@ -179,7 +180,8 @@ export function doneTaskSheet(task, { existing } = {}) {
   </div>`;
 }
 
-export function pickSheet(task, { hasBank = false } = {}) {
+// lowDay: today's "Low day?" answer; the chip flips it and picks again.
+export function pickSheet(task, { hasBank = false, lowDay = false } = {}) {
   return `
   <div class="sheet-body pick-body">
     <div class="card-label">Only this one</div>
@@ -187,6 +189,7 @@ export function pickSheet(task, { hasBank = false } = {}) {
     ${task.firstStep ? `<div class="pick-step">Start with: ${esc(task.firstStep)}</div>` : ''}
     ${mediaHtml(task)}
     ${rereadLink({ hasAny: hasBank })}
+    <div class="chips"><button type="button" class="chip${lowDay ? ' on' : ''}" data-action="pick-lowday" data-id="${esc(task.id)}" aria-pressed="${lowDay}">🌱 Low day</button></div>
     <div class="actions">
       <button class="btn btn-strong" data-action="task-done" data-id="${esc(task.id)}" data-close>Done</button>
       <button class="btn" data-action="pick" data-not="${esc(task.id)}">Another one</button>
@@ -194,6 +197,16 @@ export function pickSheet(task, { hasBank = false } = {}) {
     </div>
   </div>`;
 }
+
+// Asked on the first "Pick one for me" of the day.
+export const lowDayAsk = () => `
+  <div class="sheet-body lowday-ask">
+    <h2 class="ck-title">Low day?</h2>
+    <div class="actions">
+      <button type="button" class="btn btn-strong" data-action="lowday-answer" data-low="yes">Yes, go easy</button>
+      <button type="button" class="btn" data-action="lowday-answer" data-low="no">No</button>
+    </div>
+  </div>`;
 
 // ---------- Tasks tab ----------
 
@@ -339,6 +352,7 @@ export function taskSheet(task, ctx) {
       ${gridHtml(chosen, task.urgentIsGuess ? task.urgent : null, 'sheet')}
       <div class="chips">${urgencyChip(task.urgent, task.urgentIsGuess, 'sheet')}${projectChips(task.projectId, projects, showProjects, 'sheet')}</div>
       <div class="chips">${waitingHtml(task, items, now, waitPick)}</div>
+      <div class="chips">${lowDayChip(Boolean(task.lowDay), 'sheet')}</div>
     </div>
     ${reminderPicker(now, task.remindAt)}
     <div class="actions">

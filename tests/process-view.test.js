@@ -161,3 +161,11 @@ test('Processing never turns an unsafe address into a link', () => {
   const good = processScreen({ ...idea('Ok'), url: 'https://example.com/x' }, ctx());
   assert.match(good, /<a class="process-url" href="https:\/\/example.com\/x"/);
 });
+
+test('Make it a task: 🌱 toggle follows the draft, off by default', () => {
+  const draft = taskDraft(idea('Book MOT'), null);
+  assert.equal(draft.lowDay, false);
+  const base = { contexts: DEFAULT_CONTEXTS, projects: [], now };
+  assert.match(taskDetailsSheet(idea('Book MOT'), { ...base, draft }), /data-action="process-lowday" aria-pressed="false">🌱 Good on a low day</);
+  assert.match(taskDetailsSheet(idea('Book MOT'), { ...base, draft: { ...draft, lowDay: true } }), /class="chip lowday-chip on" data-action="process-lowday" aria-pressed="true"/);
+});

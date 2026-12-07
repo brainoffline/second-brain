@@ -199,3 +199,33 @@ test('stillWantCard, pickSheet and taskSheet show the reread line only with a ba
   assert.match(taskSheet(stale, sheetCtx([stale, banked])), REREAD);
   assert.doesNotMatch(taskSheet(stale, sheetCtx([stale])), REREAD);
 });
+
+import { taskRow, lowDayAsk } from '../js/views/tasks.js';
+
+test('task sheet has the 🌱 toggle, pressed when marked', () => {
+  const t = mk('a', 'today');
+  assert.match(taskSheet(t, sheetCtx([t])), /class="chip lowday-chip" data-action="sheet-lowday" aria-pressed="false">🌱 Good on a low day</);
+  const g = mk('g', 'today', { lowDay: true });
+  assert.match(taskSheet(g, sheetCtx([g])), /class="chip lowday-chip on" data-action="sheet-lowday" aria-pressed="true">/);
+});
+
+test('task row shows 🌱 only when marked', () => {
+  const t = mk('a', 'today');
+  const g = mk('g', 'today', { lowDay: true });
+  assert.doesNotMatch(taskRow(t, [t], now, DEFAULT_CONTEXTS), /🌱/);
+  assert.match(taskRow(g, [g], now, DEFAULT_CONTEXTS), /aria-label="Good on a low day">🌱</);
+});
+
+test('pick sheet carries the Low day chip', () => {
+  const t = mk('a', 'today');
+  assert.match(pickSheet(t, { lowDay: true }), /class="chip on" data-action="pick-lowday" data-id="a" aria-pressed="true">🌱 Low day</);
+  assert.match(pickSheet(t), /data-action="pick-lowday" data-id="a" aria-pressed="false"/);
+});
+
+test('Low day? sheet: title and two answers, no numbers', () => {
+  const html = lowDayAsk();
+  assert.match(html, /<h2 class="ck-title">Low day\?<\/h2>/);
+  assert.match(html, /data-action="lowday-answer" data-low="yes"[^>]*>Yes, go easy</);
+  assert.match(html, /data-action="lowday-answer" data-low="no"[^>]*>No</);
+  assert.ok(!/\d/.test(html.replace(/<[^>]*>/g, ' ')));
+});
