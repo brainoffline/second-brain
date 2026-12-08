@@ -100,10 +100,6 @@ import { newIdea, keepIdea, markIdeaDone } from '../js/ideas.js';
 import { editProject } from '../js/projects.js';
 import { DEFAULT_CONTEXTS } from '../js/contexts.js';
 
-test('inspire shows the Winning Menu card before Systems', () => {
-  const html = inspire([]);
-  assert.ok(html.indexOf('menu-open') >= 0 && html.indexOf('menu-open') < html.indexOf('🛠 Systems'));
-});
 
 test('Wins header has a Menu link', () => {
   assert.match(winsSection([], '2026-12-07', '2026-12-07'), /data-action="menu-open"[^>]*>Menu</);

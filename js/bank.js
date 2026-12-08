@@ -56,7 +56,7 @@ export const binBank = (entry, now) => ({ ...entry, binnedAt: now.toISOString(),
 
 export const isBank = (i) => i?.kind === 'bank' && typeof i.day === 'string' && !i.binnedAt;
 
-export const isEmptyBank = (e) => !text(e.effort) && !text(e.progress) && !(e.success ?? []).some((s) => text(s?.text));
+export const isEmptyBank = (e) => !e.media && !text(e.effort) && !text(e.progress) && !(e.success ?? []).some((s) => text(s?.text));
 
 const live = (items) => items.filter((i) => isBank(i) && !isEmptyBank(i));
 const byAt = (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0);

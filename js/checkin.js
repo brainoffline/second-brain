@@ -17,6 +17,17 @@ export const FEELINGS = Object.freeze([
 // 0–4; blank (null) means "not answered", which is not the same as 0.
 export const LEVELS = Object.freeze(['none', 'a little', 'some', 'a lot', 'very']);
 
+// The one-tap answer: 1 (rough) – 5 (great). Optional; null means not given.
+export const OVERALL = Object.freeze([
+  Object.freeze({ value: 1, face: '😞', label: 'Rough' }),
+  Object.freeze({ value: 2, face: '🙁', label: 'Low' }),
+  Object.freeze({ value: 3, face: '😐', label: 'Okay' }),
+  Object.freeze({ value: 4, face: '🙂', label: 'Good' }),
+  Object.freeze({ value: 5, face: '😄', label: 'Great' }),
+]);
+export const overallOf = (v) => (Number.isInteger(v) && v >= 1 && v <= 5 ? v : null);
+export const overallFace = (v) => OVERALL.find((o) => o.value === overallOf(v)) ?? null;
+
 export const DEFAULT_DIET = Object.freeze([
   Object.freeze({ id: 'healthy', emoji: '🥗', name: 'Healthy' }),
   Object.freeze({ id: 'takeaway', emoji: '🍔', name: 'Takeaway' }),
@@ -74,6 +85,7 @@ export function newMood(now, { day = null, rand = Math.random } = {}) {
   const at = onDay === today ? iso : new Date(y, m - 1, d, 12).toISOString();
   return {
     id: moodId(now, rand), kind: 'mood', at, day: onDay, ...(onDay === today ? {} : { timeless: true }),
+    overall: null,
     moods: Object.fromEntries(FEELINGS.map((f) => [f.id, null])),
     comedown: null, comedownAt: null, notes: '', diet: [], dietNote: '',
     createdAt: iso, updatedAt: iso,
@@ -85,12 +97,45 @@ export function setMood(c, id, value, now) {
   return stamp(c, { moods: { ...c.moods, [id]: level(value) } }, now);
 }
 
+export function setOverall(c, value, now) {
+  if (value !== null && overallOf(value) === null) throw new RangeError(`Overall is 1–5 or null, not ${value}`);
+  return stamp(c, { overall: value }, now);
+}
+
+// The quick sheet's feeling chips step blank → 2 → 3 → 4 → blank.
+export const nextQuickLevel = (v) => (v == null ? 2 : v >= 4 || v < 2 ? null : v + 1);
+
+// The feelings this person logs most (answered above 0), most first, topped up
+// from `fallback` so there are always `n`.
+export const QUICK_DEFAULT = Object.freeze(['tired', 'anxious', 'energy', 'joy', 'overwhelmed']);
+export function topFeelings(items, n = 5, fallback = QUICK_DEFAULT) {
+  const counts = new Map();
+  for (const i of items) {
+    if (!isEntry(i)) continue;
+    for (const [id, v] of Object.entries(i.moods ?? {})) {
+      if (FEELING_IDS.has(id) && (levelOf(v) ?? 0) > 0) counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+  }
+  const order = FEELINGS.map((f) => f.id);
+  const ranked = [...counts.keys()].sort((a, b) => counts.get(b) - counts.get(a) || order.indexOf(a) - order.indexOf(b));
+  return [...new Set([...ranked, ...fallback])].slice(0, n);
+}
+
 export function setComedown(c, value, at, now) {
   if (at != null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) throw new RangeError(`A time is HH:MM, not ${at}`);
   return stamp(c, { comedown: level(value), comedownAt: at || null }, now);
 }
 
 export const setNotes = (c, notes, now) => stamp(c, { notes: String(notes ?? '') }, now);
+
+// A voice note on a mood: { type: 'audio', file }, or null to take it off.
+export function setVoice(c, media, now) {
+  if (media && media.type !== 'audio') throw new RangeError('A mood takes a voice note only');
+  if (media) return stamp(c, { media }, now);
+  const { media: _gone, ...rest } = c;
+  return stamp(rest, {}, now);
+}
+export const hasVoice = (c) => c?.media?.type === 'audio' && typeof c.media.file === 'string';
 export const setDietNote = (c, dietNote, now) => stamp(c, { dietNote: String(dietNote ?? '') }, now);
 
 export function toggleDiet(c, dietId, now) {
@@ -102,7 +147,7 @@ const blank = (s) => !String(s ?? '').trim();
 
 // True when nothing has been answered (a 0 is an answer).
 export function isEmpty(c) {
-  return Object.values(c.moods ?? {}).every((v) => levelOf(v) === null)
+  return !hasVoice(c) && overallOf(c.overall) === null && Object.values(c.moods ?? {}).every((v) => levelOf(v) === null)
     && levelOf(c.comedown) === null && !timeOf(c.comedownAt) && blank(c.notes) && !(c.diet ?? []).length && blank(c.dietNote);
 }
 
@@ -170,13 +215,17 @@ export function patternGrid(items, today, weeks) {
   };
   return {
     days,
+    overall: per.map((list) => {
+      const m = mean(list.map((e) => overallOf(e.overall)));
+      return m === null ? null : Math.round(m);
+    }),
     rows: FEELINGS.map((feeling) => ({ feeling, cells: per.map((list) => avg(list, (e) => levelOf(e.moods?.[feeling.id]))) })),
     comedown: per.map((list) => {
       const m = mean(list.map((e) => levelOf(e.comedown)));
       return m === null ? null : Math.round(m * 10) / 10;
     }),
     comedownAt: per.map((list) => list.map((e) => timeOf(e.comedownAt)).filter(Boolean).sort()[0] ?? null),
-    notes: per.map((list) => list.some((e) => !blank(e.notes))),
+    notes: per.map((list) => list.some((e) => !blank(e.notes) || hasVoice(e))),
     diet: per.map((list) => [...new Set(list.flatMap((e) => e.diet ?? []))]),
     dietNote: per.map((list) => [...new Set(list.map((e) => String(e.dietNote ?? '').trim()).filter(Boolean))].join('; ')),
     checked: per.map((list) => list.length > 0),

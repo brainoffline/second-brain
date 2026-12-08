@@ -148,3 +148,30 @@ test('stopFocus: a text box on writing steps, nothing on the obstacle step', () 
   assert.equal(stopFocus('system'), 'textarea[name="systemText"]');
   assert.equal(stopFocus('friend'), 'textarea[name="friend"]');
 });
+
+test('systemsSection lists past setbacks folded, newest first, facts not story, no count', () => {
+  const older = { ...draft({ story: 'I always forget', facts: 'left keys', obstacles: ['memory'] }), id: 'setback-a', at: '2026-12-01T10:00:00.000Z', day: '2026-12-01' };
+  const newer = { ...draft({ story: 'never again', obstacles: ['starting'] }), id: 'setback-b', at: '2026-12-06T10:00:00.000Z', day: '2026-12-06' };
+  const binned = { ...draft({ facts: 'gone' }), id: 'setback-c', binnedAt: now.toISOString() };
+  const html = systemsSection([older, newer, binned]);
+  assert.match(html, /<details class="systems-resting setbacks-past">\s*<summary>Past setbacks<\/summary>/);
+  assert.ok(html.indexOf('setback-b') < html.indexOf('setback-a'));
+  assert.match(html, /left keys/);
+  assert.match(html, /Starting/);
+  assert.doesNotMatch(html, /always forget|never again|gone/);
+  assert.doesNotMatch(html.slice(html.indexOf('setbacks-past')), /<summary>[^<]*\d/);
+  assert.doesNotMatch(systemsSection([]), /setbacks-past/);
+});
+
+test('setbackSheet offers Edit; editing shows a form with the story folded', () => {
+  const s = draft({ story: 'I am useless', facts: 'missed it', obstacles: ['time'], friend: 'be kind' });
+  assert.match(setbackSheet(s), /data-action="setback-edit" data-id="[^"]+">Edit</);
+  const html = setbackSheet(s, { editing: true });
+  assert.match(html, /data-form="setback-edit"/);
+  assert.match(html, /<textarea name="facts"[^>]*>missed it</);
+  assert.match(html, /data-action="setback-obstacle" data-id="time" aria-pressed="true"/);
+  assert.match(html, /data-action="setback-obstacle" data-id="memory" aria-pressed="false"/);
+  assert.match(html, /<details class="setback-story"><summary>What my head said<\/summary>\s*<textarea name="story"[^>]*>I am useless</);
+  assert.match(html, /data-action="setback-edit-save"/);
+  assert.doesNotMatch(setbackSheet(draft({ facts: '<b>x</b>' }), { editing: true }), /<b>x/);
+});

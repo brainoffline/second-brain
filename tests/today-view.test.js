@@ -23,13 +23,15 @@ test('Today lists today\'s tasks with a done circle, first step and context emoj
   assert.match(html, /First: find the number/);
   assert.match(html, /📞/);
   assert.doesNotMatch(html, /data-id="later"/);
-  assert.match(html, /data-action="pick"/);
+  assert.doesNotMatch(html, /data-action="pick"/, 'no Pick one on Today');
+  assert.doesNotMatch(html, /now-card/, 'no Now card on Today');
   assert.equal(cards(html), 0);
 });
 
 test('Today with nothing due says so and has no Pick one', () => {
   const html = today([], at(2026, 12, 5), {});
-  assert.match(html, /Nothing for today/);
+  assert.match(html, /Nothing planned for today/);
+  assert.match(html, /data-action="nav" data-view="tasks"/);
   assert.doesNotMatch(html, /data-action="pick"/);
 });
 
@@ -63,10 +65,11 @@ test('still-want offers every timeframe and Done; follow-up offers chase, keep a
   assert.match(fu, /parts · 10 days/);
 });
 
-test('six tabs in order and a search button in the header', () => {
+test('four tabs with + in the middle, and a search button in the header', () => {
   const nav = bottomNav('today', []);
   const views = [...nav.matchAll(/data-view="(\w+)"/g)].map((m) => m[1]);
-  assert.deepEqual(views, ['today', 'inbox', 'tasks', 'ideas', 'inspire', 'music']);
+  assert.deepEqual(views, ['today', 'lists', 'me', 'more']);
+  assert.match(nav, /data-view="lists"[\s\S]*class="tab-add" data-action="compose-open"[\s\S]*data-view="me"/);
   assert.match(nav, /class="tab active" data-action="nav" data-view="today"/);
   const head = header({ svg: '' }, at(2026, 12, 5), '');
   assert.match(head, /data-action="search-open" aria-label="Search"/);
@@ -86,21 +89,23 @@ test('navSlide: the pill slides from the last tab to the new one, and stays put 
   assert.equal(first.from, 0);
   assert.equal(first.to, 0);
   const moved = navSlide(first, 'ideas', 5000);
-  assert.deepEqual(moved, { from: 0, to: 3, at: 5000 });
+  assert.deepEqual(moved, { from: 0, to: 1, at: 5000 }, 'Ideas lives under Lists');
   assert.equal(navSlide(moved, 'ideas', 5100), moved, 'a re-render keeps the same slide, so it never restarts');
+  assert.equal(navSlide(moved, 'inbox', 5200), moved, 'moving within Lists keeps the pill where it is');
   assert.deepEqual(first, { from: 0, to: 0, at: first.at }, 'the old slide is not changed');
-  const away = navSlide(moved, 'patterns', 6000);
-  assert.equal(away.to, -1, 'no tab for Patterns or Search');
-  assert.deepEqual(navSlide(away, 'music', 7000), { from: 5, to: 5, at: 7000 }, 'coming back from a page with no tab: the pill pops in, no slide');
+  const away = navSlide(moved, 'search', 6000);
+  assert.equal(away.to, -1, 'no tab for Search');
+  assert.deepEqual(navSlide(away, 'music', 7000), { from: 4, to: 4, at: 7000 }, 'coming back from a page with no tab: the pill pops in, no slide');
+  assert.equal(navSlide(null, 'patterns', 0).to, 3, 'Patterns lives under Me');
 });
 
 test('bottomNav carries the slide so the pill picks up where it was', () => {
-  const nav = bottomNav('ideas', [], { slide: { from: 0, to: 3, at: 5000 }, nowMs: 5120 });
+  const nav = bottomNav('me', [], { slide: { from: 0, to: 3, at: 5000 }, nowMs: 5120 });
   assert.match(nav, /class="tab-pill"/);
   assert.match(nav, /--from:0;--to:3;--nav-t:120ms/);
-  const settled = bottomNav('ideas', [], { slide: { from: 0, to: 3, at: 0 }, nowMs: 60_000 });
+  const settled = bottomNav('me', [], { slide: { from: 0, to: 3, at: 0 }, nowMs: 60_000 });
   assert.match(settled, /--nav-t:1000ms/, 'the elapsed time is capped once the slide is over');
-  assert.doesNotMatch(bottomNav('patterns', [], { slide: { from: 3, to: -1, at: 0 }, nowMs: 10 }), /tab-pill/);
+  assert.doesNotMatch(bottomNav('search', [], { slide: { from: 3, to: -1, at: 0 }, nowMs: 10 }), /tab-pill/);
   assert.match(bottomNav('today', []), /class="tab-pill"/, 'works without a slide');
 });
 

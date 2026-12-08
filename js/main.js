@@ -40,13 +40,16 @@ import { createMusicLibrary } from './music.js';
 import { createPlayer, PLAYER_ICONS } from './player.js';
 import { openViewer } from './views/viewer.js';
 import { withMediaFile } from './image-edit.js';
+import * as meLib from './me.js';
+import * as meViews from './views/me.js';
+import * as composeViews from './views/compose.js';
 
 const SETTINGS_ID = 'settings';
 const app = document.getElementById('app');
 const overlay = document.getElementById('overlay');
 const toastEl = document.getElementById('toast');
 
-const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', ideasShow: 'all', ideasContext: null, searchQuery: '', searchFilters: {}, searchMore: false, searchFrom: 'today', searchFocus: false, authProblem: false, googleNeeded: false, syncing: false, firstSyncDone: false, syncedOnce: false, patternWeeks: 8, patternsToEnd: false, winsDay: null, winsDayOn: null };
+const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', ideasShow: 'all', ideasContext: null, searchQuery: '', searchFilters: {}, searchMore: false, searchFrom: 'today', searchFocus: false, authProblem: false, googleNeeded: false, syncing: false, firstSyncDone: false, syncedOnce: false, patternWeeks: 8, patternsToEnd: false, winsDay: null, winsDayOn: null, todayAll: false, meFilter: 'all', meDays: meLib.ME_DAYS, listsView: 'tasks', moreView: 'inspire' };
 const cache = createIdbCache('secondbrain-cache');
 let store;
 let msAuth = null;
@@ -374,7 +377,13 @@ function render() {
     const all = items();
     const loading = firstLoad();
     const view = {
-      today: () => todayBankCard(all, now, loading) + todayCheckinCard(all, now, loading) + taskViews.today(all, now, { context: state.context, extracted: store.allExtracted(), contexts: contextList(settings()), loading, winsDay: winsDay(now), hasBank: bank.hasBank(all) || menu.hasBiggest(all) }),
+      today: () => todayHtml(all, now, loading),
+      me: () => meViews.meScreen(meLib.timeline(all, now, { filter: state.meFilter, days: state.meDays }), {
+        filter: state.meFilter, today: checkin.dayKey(now), titleOf: winTitle,
+        transcriptOf: (id) => store.extracted(id)?.transcript ?? '',
+        earlier: meLib.hasEarlier(all, now, { filter: state.meFilter, days: state.meDays }),
+        systemsHtml: stopViews.systemsSection(all),
+      }),
       inbox: () => views.inbox(all, store.allExtracted(), { loading }),
       tasks: () => taskViews.tasksScreen(all, now, { context: state.tasksContext, contexts: contextList(settings()), mode: state.tasksMode, extracted: store.allExtracted(), projectsHtml: projectViews.projectStrip(all), loading }),
       ideas: () => ideaViews.ideasScreen(all, { show: state.ideasShow, context: state.ideasContext, contexts: contextList(settings()), extracted: store.allExtracted(), loading }),
@@ -394,7 +403,7 @@ function render() {
     // The tab pill slides from the last tab; re-renders carry the slide on, not restart it.
     const nowMs = performance.now();
     navSlide = views.navSlide(navSlide, state.view, nowMs);
-    app.innerHTML = `${views.header(theme, now, statusLine(), { syncing: state.syncing })}${['today', 'inbox'].includes(state.view) ? views.captureBar() : ''}${state.view === 'today' && !firstLoad() ? `<div class="stop-bar">${stopViews.stopLink()}</div>` : ''}<main>${view}</main>${views.bottomNav(state.view, all, { slide: navSlide, nowMs })}`;
+    app.innerHTML = `${views.header(theme, now, statusLine(), { syncing: state.syncing })}${views.subNav(state.view, all)}<main>${view}</main>${views.bottomNav(state.view, all, { slide: navSlide, nowMs })}`;
     // The header animations restart with each re-draw; start them where they were.
     // On #app so the header and the loading line both inherit it.
     app.style.setProperty('--hero-t', `${(performance.now() / 1000).toFixed(2)}s`);
@@ -656,7 +665,11 @@ async function runCapture(kind) {
     toast(error?.code === 'denied' ? DENIED[kind] ?? 'That is switched off on this device.' : 'This device cannot do that here. The other ways in still work.');
     return;
   }
-  if (!result) return;
+  if (result) await saveCapture(result);
+}
+
+// A finished capture: an inbox note, or (asTask) a kept idea plus its task.
+async function saveCapture(result) {
   const now = new Date();
   const id = crypto.randomUUID();
   let media = null;
@@ -685,6 +698,153 @@ async function runCapture(kind) {
     now, crypto.randomUUID(),
   );
   if (!saveTask(task, null)) toast('Task saved');
+}
+
+// ---------- the + composer ----------
+
+// What is being written: { kind, text, media, remindAt, timeframe }. Nothing is
+// saved until the kind's save button; Cancel and the backdrop drop it.
+let compose = null;
+const COMPOSE_KEY = 'secondbrain-compose-kind';
+const lastKind = () => { try { return localStorage.getItem(COMPOSE_KEY) || 'note'; } catch { return 'note'; } };
+const rememberKind = (kind) => { try { localStorage.setItem(COMPOSE_KEY, kind); } catch { /* private mode */ } };
+
+function dropComposeMedia() {
+  if (compose?.media?.previewUrl) URL.revokeObjectURL(compose.media.previewUrl);
+  if (compose) compose.media = null;
+}
+
+function openComposer(kind = null) {
+  dropComposeMedia();
+  compose = { kind: kind ?? lastKind(), text: '', media: null, remindAt: null, timeframe: 'today' };
+  if (compose.kind === 'mood') compose.kind = 'note';
+  showComposer({ focus: true });
+}
+
+function showComposer({ focus = false } = {}) {
+  if (!compose) return;
+  const html = composeViews.composeSheet(compose, new Date());
+  // Repaints in place when already open, so a kind tap doesn't replay the sheet's entrance.
+  const shown = overlay.querySelector('.sheet > .compose')?.parentElement;
+  const body = shown ?? sheet.open(html, () => { dropComposeMedia(); compose = null; });
+  if (shown) { body.innerHTML = html; resolveMedia(overlay); }
+  capture.wireReminderChips(body);
+  const form = body.querySelector('form');
+  form.addEventListener('submit', (event) => event.preventDefault());
+  const syncWhen = () => {
+    if (!form.remindAt) return;
+    compose.remindAt = form.remindAt.value ? new Date(form.remindAt.value).toISOString() : null;
+    const tf = form.querySelector('[data-timeframes]');
+    if (tf) tf.hidden = Boolean(form.remindAt.value);
+  };
+  form.querySelectorAll('[data-remind]').forEach((chip) => chip.addEventListener('click', syncWhen));
+  form.remindAt?.addEventListener('input', syncWhen);
+  if (focus) form.text.focus();
+}
+
+function readComposer() {
+  const form = overlay.querySelector('form.compose');
+  if (!form || !compose) return;
+  compose.text = form.text.value;
+  if (form.remindAt) compose.remindAt = form.remindAt.value ? new Date(form.remindAt.value).toISOString() : null;
+}
+
+async function attachToCompose(tool) {
+  readComposer();
+  const kept = compose;
+  let result = null;
+  try {
+    if (tool === 'photo') result = await capture.capturePhoto();
+    if (tool === 'audio') result = await capture.captureAudio(sheet);
+    if (tool === 'draw') result = await capture.captureDrawing(sheet);
+  } catch (error) {
+    toast(error?.code === 'denied' ? DENIED[tool === 'draw' ? 'draw' : tool] ?? 'That is switched off on this device.' : 'This device cannot do that here.');
+  }
+  compose = kept;
+  if (result?.blob) {
+    dropComposeMedia();
+    compose.media = { blob: result.blob, mediaType: result.mediaType, ink: result.ink ?? null, previewUrl: URL.createObjectURL(result.blob) };
+    if (!compose.text.trim() && result.text) compose.text = result.text;
+  }
+  showComposer();
+}
+
+async function saveComposer() {
+  readComposer();
+  const c = compose;
+  if (!c) return;
+  const text = c.text.trim();
+  const now = new Date();
+  rememberKind(c.kind);
+  if (c.kind === 'note' || c.kind === 'task') {
+    if (!text && !c.media) { overlay.querySelector('form.compose textarea')?.focus(); return; }
+    compose = null;
+    sheet.close();
+    await saveCapture({
+      text, blob: c.media?.blob ?? null, mediaType: c.media?.mediaType ?? null, ink: c.media?.ink ?? null,
+      remindAt: c.kind === 'task' ? c.remindAt : null, asTask: c.kind === 'task', timeframe: c.remindAt ? null : c.timeframe,
+    });
+    if (c.media?.previewUrl) URL.revokeObjectURL(c.media.previewUrl);
+    return;
+  }
+  compose = null;
+  sheet.close();
+  // A win's or bank entry's photo is stored under the entry's own id.
+  const withPhoto = async (entry) => {
+    if (!c.media?.blob) return entry;
+    try {
+      return { ...entry, media: await storeCaptureFiles({ blob: c.media.blob, mediaType: 'photo' }, entry.id) };
+    } catch {
+      toast(STORAGE_FULL);
+      return entry;
+    } finally {
+      URL.revokeObjectURL(c.media.previewUrl);
+    }
+  };
+  if (c.kind === 'win') {
+    const win = await withPhoto(menu.newWin({ text, when: checkin.dayKey(now) }, now));
+    if (!text) { openNewWin(win); return; }
+    save(win);
+    toast('Win saved 🏆');
+    render();
+  } else if (c.kind === 'bank') {
+    const id = bank.newBank(now).id;
+    const media = c.media?.blob ? (await withPhoto({ id })).media ?? null : null;
+    openNewBank(null, null, { progress: text, media });
+  } else if (c.kind === 'setback') {
+    if (c.media?.previewUrl) URL.revokeObjectURL(c.media.previewUrl);
+    openStop();
+    if (text && stopState) { stopState.draft = stop.editSetback(stopState.draft, { story: text }, now); showStop({ focus: true }); }
+  }
+}
+
+// Holding + for a moment records a voice note straight to the Inbox.
+let holdTimer = null;
+let held = false;
+document.addEventListener('pointerdown', (event) => {
+  if (!event.target.closest('.tab-add')) return;
+  held = false;
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => { held = true; runCapture('audio'); }, 500);
+});
+for (const type of ['pointerup', 'pointercancel', 'pointerleave']) {
+  document.addEventListener(type, () => clearTimeout(holdTimer), true);
+}
+
+// A win or bank entry in its sheet gets (or loses) its photo. Nothing is saved
+// until the sheet's Save, as with its other fields.
+function setEntryMedia(winDraft, bankRead, media) {
+  const patch = (entry) => {
+    const { media: _old, ...rest } = entry;
+    return media ? { ...rest, media, updatedAt: new Date().toISOString() } : { ...rest, updatedAt: new Date().toISOString() };
+  };
+  if (winDraft && winState) {
+    winState = { ...winState, draft: patch(winDraft) };
+    showWin();
+  } else if (bankRead && bankState) {
+    bankState = { ...bankState, draft: patch(bankRead.next), edited: true, unticked: bankRead.unticked };
+    showBankSheet();
+  }
 }
 
 // ---------- actions ----------
@@ -1247,16 +1407,10 @@ const dietOptions = () => checkin.dietList(settings());
 const strengthOptions = () => strengthsLib.strengthList(settings());
 const checkedStrengths = (form) => [...form.querySelectorAll('input[name="strength"]:checked')].map((el) => el.value);
 
-// Hidden while the first sync runs, so today's count includes moods made elsewhere.
-function todayCheckinCard(all, now, loading) {
-  if (loading) return '';
-  return checkinViews.moodCard({ todayCount: checkin.answeredOn(all, checkin.dayKey(now)), hasAny: all.some(checkin.isEntry) });
-}
-
-// The evening card: 18:00–03:59 only, about bankDay(now). Nothing at other times.
-function todayBankCard(all, now, loading) {
-  if (loading || !bank.isEvening(now)) return '';
-  return bankViews.bankCard({ banked: bank.bankFor(all, bank.bankDay(now)).length > 0 });
+// Today: question card, "Me today", then today's tasks.
+function todayHtml(all, now, loading) {
+  const strip = loading ? '' : meViews.meStrip(meLib.meToday(all, now));
+  return taskViews.today(all, now, { context: state.context, contexts: contextList(settings()), loading, showAll: state.todayAll, strip });
 }
 
 // The grid opens on the newest day (right); a re-draw keeps where it was scrolled.
@@ -1290,11 +1444,12 @@ function saveCheckin(next) {
 }
 
 // A fresh mood: now, or (day given) for an earlier day.
-function openNewMood(day = null, back = null) {
+function openNewMood(day = null, back = null, { quick = true, notes = '' } = {}) {
   const now = new Date();
   if (day && day > checkin.dayKey(now)) return; // nothing for days still to come
-  const draft = checkin.newMood(now, { day });
-  checkinState = { id: draft.id, draft, isNew: true, back };
+  const blank = checkin.newMood(now, { day });
+  const draft = notes ? checkin.setNotes(blank, notes, now) : blank;
+  checkinState = { id: draft.id, draft, isNew: true, back, quick };
   showCheckinSheet({ top: true });
 }
 
@@ -1317,8 +1472,12 @@ function openMoodDay(day) {
 // Paints in place when already open, so dot taps don't replay the entrance.
 function showCheckinSheet({ top = false, focus = null } = {}) {
   if (!checkinState) return;
-  const html = checkinViews.checkinSheet(currentCheckin(), { today: checkin.dayKey(new Date()), dietOptions: dietOptions(), isNew: checkinState.isNew });
-  const shown = overlay.querySelector('.sheet > .checkin-sheet')?.parentElement;
+  const voiced = checkin.hasVoice(currentCheckin());
+  const opts = { today: checkin.dayKey(new Date()), dietOptions: dietOptions(), isNew: checkinState.isNew, transcript: voiced ? store.extracted(checkinState.id)?.transcript ?? '' : '' };
+  const html = checkinState.quick
+    ? checkinViews.quickMoodSheet(currentCheckin(), { ...opts, quick: checkin.topFeelings(items()) })
+    : checkinViews.checkinSheet(currentCheckin(), opts);
+  const shown = overlay.querySelector(checkinState.quick ? '.sheet > .quick-mood' : '.sheet > .checkin-sheet:not(.quick-mood)')?.parentElement;
   const body = shown ?? sheet.open(html, () => { commitCheckinForm(); checkinState = null; render(); }, checkinState.back);
   if (shown) {
     const scroll = body.scrollTop;
@@ -1352,14 +1511,15 @@ function showBankSheet() {
 
 // A new entry: for bankDay(now), or for `day`. "+ Bank" on today's Wins
 // between 00:00 and 03:59 means last night, like the evening card.
-function openNewBank(day = null, back = null, { progress = '' } = {}) {
+function openNewBank(day = null, back = null, { progress = '', media = null } = {}) {
   const now = new Date();
   const today = checkin.dayKey(now);
   if (day && day > today) return;
   const onDay = !day || day === today ? bank.bankDay(now) : day;
   const fresh = bank.newBank(now, { day: onDay });
-  const draft = progress ? bank.editBank(fresh, { progress }, now) : fresh;
-  bankState = { id: draft.id, draft, back };
+  const typed = progress ? bank.editBank(fresh, { progress }, now) : fresh;
+  const draft = media ? { ...typed, media } : typed;
+  bankState = { id: draft.id, draft, back, edited: Boolean(media) };
   showBankSheet();
 }
 
@@ -1450,11 +1610,18 @@ function openSystem(id, { adjusting = false, checkTaskId = null } = {}) {
   sheet.open(stopViews.systemSheet(sys, { setbacks: stop.setbacksFor(items(), id), adjusting }));
 }
 
-function openSetback(id) {
+function openSetback(id, { editing = false } = {}) {
   const s = store.get(id);
   if (!stop.isSetback(s)) return;
   const sys = s.systemId && store.get(s.systemId);
-  sheet.open(stopViews.setbackSheet(s, { system: stop.isSystem(sys) ? sys : null }));
+  const html = stopViews.setbackSheet(s, { system: stop.isSystem(sys) ? sys : null, editing });
+  // Paints in place when a setback is already open, so Edit/Cancel don't replay the entrance.
+  const shown = overlay.querySelector('.sheet > .setback-sheet')?.parentElement;
+  const body = shown ?? sheet.open(html);
+  if (shown) { body.innerHTML = html; body.scrollTop = 0; }
+  const form = body.querySelector('form.setback-edit');
+  form?.addEventListener('submit', (event) => event.preventDefault());
+  if (editing) form?.facts.focus({ preventScroll: true });
 }
 
 // "It's working": mark it, close its open check task as a win, then offer the bank.
@@ -1471,9 +1638,9 @@ function systemWorking(sys, now) {
 
 // The win being written: { draft, saved }. Nothing is saved until Save.
 let winState = null;
-let menuFrom = 'today';
+let menuFrom = 'me';
 
-let atlasFrom = 'inspire';
+let atlasFrom = 'me';
 
 function openAtlas() {
   if (state.view !== 'atlas') atlasFrom = state.view;
@@ -1603,11 +1770,15 @@ function commitCheckinForm() {
   let next = c;
   const notes = form.notes.value.trim();
   if (notes !== String(c.notes ?? '').trim()) next = checkin.setNotes(next, notes, now);
-  const dietNote = form.dietNote.value.trim();
-  if (dietNote !== String(c.dietNote ?? '').trim()) next = checkin.setDietNote(next, dietNote, now);
-  const typed = form.comedownAt.value.slice(0, 5);
-  const at = /^([01]\d|2[0-3]):[0-5]\d$/.test(typed) ? typed : null;
-  if (at !== (c.comedownAt ?? null)) next = checkin.setComedown(next, next.comedown ?? null, at, now);
+  if (form.dietNote) {
+    const dietNote = form.dietNote.value.trim();
+    if (dietNote !== String(c.dietNote ?? '').trim()) next = checkin.setDietNote(next, dietNote, now);
+  }
+  if (form.comedownAt) {
+    const typed = form.comedownAt.value.slice(0, 5);
+    const at = /^([01]\d|2[0-3]):[0-5]\d$/.test(typed) ? typed : null;
+    if (at !== (c.comedownAt ?? null)) next = checkin.setComedown(next, next.comedown ?? null, at, now);
+  }
   if (next !== c) saveCheckin(next);
 }
 
@@ -1741,7 +1912,11 @@ function saveContexts() {
 
 const actions = {
   nav(el) {
-    state.view = el.dataset.view;
+    const want = el.dataset.view;
+    state.view = want === 'lists' ? state.listsView : want === 'more' ? state.moreView : want;
+    if (['inbox', 'tasks', 'ideas'].includes(state.view)) state.listsView = state.view;
+    if (['inspire', 'music'].includes(state.view)) state.moreView = state.view;
+    if (state.view === 'me') { state.meDays = meLib.ME_DAYS; }
     window.scrollTo(0, 0);
     if (state.view === 'music') ensureMusic();
     render();
@@ -1776,6 +1951,63 @@ const actions = {
   'music-shuffle'() { player?.toggleShuffle(); },
   'music-repeat'() { player?.cycleRepeat(); },
   capture(el) { runCapture(el.dataset.kind); },
+  'compose-open'(el) {
+    if (held) { held = false; return; } // the long press already started a recording
+    if (el.dataset.kind === 'mood') { openNewMood(); return; }
+    openComposer(el.dataset.kind ?? null);
+  },
+  'compose-kind'(el) {
+    readComposer();
+    if (el.dataset.kind === 'mood') {
+      const notes = compose?.text.trim() ?? '';
+      dropComposeMedia(); compose = null; sheet.close();
+      rememberKind('mood');
+      openNewMood(null, null, { notes });
+      return;
+    }
+    compose.kind = el.dataset.kind;
+    if (compose.media && !composeViews.mediaFits(compose.kind, compose.media.mediaType)) dropComposeMedia();
+    showComposer({ focus: true });
+  },
+  'compose-tool'(el) {
+    if (el.dataset.tool === 'link') { readComposer(); dropComposeMedia(); compose = null; sheet.close(); openLinkSheet(); return; }
+    attachToCompose(el.dataset.tool);
+  },
+  'compose-unattach'() { readComposer(); dropComposeMedia(); showComposer(); },
+  'compose-when'(el) { readComposer(); compose.timeframe = el.dataset.timeframe; showComposer(); },
+  'compose-save'() { saveComposer(); },
+  async 'entry-photo-add'() {
+    const winForm = overlay.querySelector('form.win-sheet');
+    const bankForm = overlay.querySelector('form.bank-sheet');
+    if (!winForm && !bankForm) return;
+    // Keep what is typed before the picker takes over.
+    const winDraft = winForm ? winFromForm() : null;
+    const bankRead = bankForm ? bankFromForm() : null;
+    const result = await capture.capturePhoto(); // straight from the tap, so the picker may open
+    if (!result) return;
+    const id = winDraft?.id ?? bankRead?.next.id;
+    let media;
+    try {
+      media = await storeCaptureFiles({ ...result, mediaType: 'photo' }, `${id}-${Date.now().toString(36)}`);
+    } catch {
+      toast(STORAGE_FULL);
+      return;
+    }
+    setEntryMedia(winDraft, bankRead, media);
+  },
+  'entry-photo-remove'() {
+    const winForm = overlay.querySelector('form.win-sheet');
+    const bankForm = overlay.querySelector('form.bank-sheet');
+    setEntryMedia(winForm ? winFromForm() : null, bankForm ? bankFromForm() : null, null);
+  },
+  'today-more'() { state.todayAll = !state.todayAll; render(); },
+  'me-filter'(el) {
+    state.meFilter = el.dataset.filter || 'all';
+    state.meDays = meLib.ME_DAYS;
+    if (state.view !== 'me') { state.view = 'me'; window.scrollTo(0, 0); }
+    render();
+  },
+  'me-earlier'() { state.meDays += meLib.ME_DAYS; render(); },
   close() { sheet.close(); },
   'search-open'() {
     if (state.view !== 'search') state.searchFrom = state.view;
@@ -2039,7 +2271,7 @@ const actions = {
   'bank-reread'(el) { openReread(el); },
   'menu-open'() { openMenu(); },
   'atlas-open'() { openAtlas(); },
-  'atlas-close'() { state.view = atlasFrom === 'atlas' ? 'inspire' : atlasFrom; window.scrollTo(0, 0); render(); },
+  'atlas-close'() { state.view = atlasFrom === 'atlas' ? 'me' : atlasFrom; window.scrollTo(0, 0); render(); },
   'atlas-window'(el) { state.atlasWindow = el.dataset.window === 'lately' ? 'lately' : 'all'; render(); },
   'atlas-strength'(el) { openEvidence(el.dataset.id); },
   'atlas-win'(el) {
@@ -2050,7 +2282,7 @@ const actions = {
     const strength = el.closest('.atlas-evidence')?.dataset.strength;
     openBank(el.dataset.id, strength ? () => openEvidence(strength) : null);
   },
-  'menu-close'() { state.view = menuFrom === 'menu' ? 'today' : menuFrom; window.scrollTo(0, 0); render(); },
+  'menu-close'() { state.view = menuFrom === 'menu' ? 'me' : menuFrom; window.scrollTo(0, 0); render(); },
   'win-add'() { openNewWin(menu.newWin({}, new Date())); },
   'menu-win-open'(el) {
     const page = el.closest('.project-page');
@@ -2177,6 +2409,23 @@ const actions = {
     render();
   },
   'setback-open'(el) { openSetback(el.dataset.id); },
+  'setback-edit'(el) { openSetback(el.dataset.id, { editing: true }); },
+  'setback-obstacle'(el) {
+    const on = el.getAttribute('aria-pressed') !== 'true';
+    el.setAttribute('aria-pressed', String(on));
+    el.classList.toggle('on', on);
+  },
+  'setback-edit-save'(el) {
+    const s = store.get(el.dataset.id);
+    const form = overlay.querySelector('form.setback-edit');
+    if (!stop.isSetback(s) || !form) return;
+    const obstacles = [...form.querySelectorAll('[data-action="setback-obstacle"][aria-pressed="true"]')].map((b) => b.dataset.id);
+    save(stop.editSetback(s, {
+      facts: form.facts.value, obstacleNote: form.obstacleNote.value, friend: form.friend.value, story: form.story.value, obstacles,
+    }, new Date()));
+    render();
+    openSetback(s.id);
+  },
   'setback-bin'(el) {
     const s = store.get(el.dataset.id);
     if (!stop.isSetback(s) || !window.confirm('Delete this setback?')) return;
@@ -2206,10 +2455,49 @@ const actions = {
     render();
   },
   'checkin-open'() { openNewMood(); },
+  'checkin-full'() {
+    if (!checkinState) return;
+    commitCheckinForm();
+    checkinState.quick = false;
+    sheet.close();
+    showCheckinSheet({ top: true });
+  },
+  async 'ck-voice'() {
+    if (!checkinState) return;
+    commitCheckinForm();
+    const kept = checkinState;
+    let result = null;
+    try {
+      result = await capture.captureAudio(sheet);
+    } catch (error) {
+      toast(error?.code === 'denied' ? 'Microphone access is off. You can still type a note.' : 'This device cannot record here. You can still type a note.');
+    }
+    checkinState = kept;
+    if (result?.blob) {
+      try {
+        const media = await storeCaptureFiles(result, `${kept.id}-${Date.now().toString(36)}`);
+        saveCheckin(checkin.setVoice(currentCheckin(), media, new Date()));
+      } catch {
+        toast(STORAGE_FULL);
+      }
+    }
+    sheet.close(); // the recording sheet, if the phone left it open
+    checkinState = kept;
+    showCheckinSheet();
+  },
+  'ck-voice-remove'(el) { changeCheckin((c, now) => checkin.setVoice(c, null, now), el); },
+  'ck-overall'(el) {
+    const v = Number(el.dataset.value);
+    changeCheckin((c, now) => checkin.setOverall(c, c.overall === v ? null : v, now), el);
+  },
+  'ck-quick'(el) {
+    const id = el.dataset.feeling;
+    changeCheckin((c, now) => checkin.setMood(c, id, checkin.nextQuickLevel(checkin.levelOf(c.moods?.[id])), now), el);
+  },
   'checkin-day'(el) { openMoodDay(el.dataset.day); },
   'mood-edit'(el) {
     const day = store.get(el.dataset.id)?.day;
-    openEntry(el.dataset.id, day ? () => openMoodDay(day) : null);
+    openEntry(el.dataset.id, day && !el.closest('.me-timeline') ? () => openMoodDay(day) : null);
   },
   'mood-add-day'(el) { const { day } = el.dataset; openNewMood(day, () => openMoodDay(day)); },
   'checkin-done'() { commitCheckinForm(); checkinState = null; sheet.close(); render(); },
@@ -2217,7 +2505,7 @@ const actions = {
     if (checkinState) { commitCheckinForm(); checkinState = null; sheet.back = null; sheet.close(); }
     openPatterns();
   },
-  'patterns-close'() { state.view = 'today'; window.scrollTo(0, 0); render(); },
+  'patterns-close'() { state.view = 'me'; window.scrollTo(0, 0); render(); },
   'patterns-weeks'(el) { state.patternWeeks = Number(el.dataset.weeks) || 8; state.patternsToEnd = true; render(); },
   'ck-mood'(el) {
     const v = Number(el.dataset.value);

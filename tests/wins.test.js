@@ -105,7 +105,6 @@ test('wins section: today heading with count, rows open the item, next disabled 
   assert.match(html, new RegExp(`datetime="${i.doneAt}"`));
   assert.match(html, /data-action="wins-day" data-step="-1"/);
   assert.match(html, /data-step="1"[^>]*disabled/);
-  assert.ok(today([t, i], now, { winsDay: '2026-12-06' }).includes('🏆 Wins today · 2'));
 });
 
 test('wins section: empty today has no zero; earlier day shows its date', () => {

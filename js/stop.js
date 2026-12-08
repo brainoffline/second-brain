@@ -100,6 +100,11 @@ export const activeSystems = (items) => items.filter((i) => isSystem(i) && i.sta
 export const restingSystems = (items) => items.filter((i) => isSystem(i) && i.status === 'resting').sort(newestUpdated);
 export const matchingSystems = (items, obstacles) => activeSystems(items).filter((s) => s.obstacles.some((o) => obstacles.includes(o)));
 
+// Every live setback, newest first. Shown folded on Inspire, never counted.
+export const allSetbacks = (items) => items
+  .filter(isSetback)
+  .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+
 export const setbacksFor = (items, systemId) => items
   .filter((i) => isSetback(i) && i.systemId === systemId)
   .sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));

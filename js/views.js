@@ -2,9 +2,6 @@
 // through data-action attributes.
 
 import { localDay, inspirationPages } from './model.js';
-import { systemsSection } from './views/stop.js';
-import { menuCard } from './views/menu.js';
-import { atlasCard } from './views/strengths.js';
 import { inboxIdeas, ideaKindLabel } from './ideas.js';
 import { renderPage } from './page.js';
 import { pageArt, artFor } from './page-art.js';
@@ -58,6 +55,16 @@ export function mediaHtml(item) {
   }
   return `<button type="button" class="media-view" data-action="image-view" data-id="${id}" aria-label="View photo full screen">
     <img class="media" alt="Photo" data-media="${file}"></button>`;
+}
+
+// A win's or bank entry's photo, with Remove; or a button to add one.
+// saved: the entry is in the store, so the photo can open full screen.
+export function photoField(item, { saved = false } = {}) {
+  const photo = item.media && item.media.type !== 'audio';
+  if (!photo) return `<div class="field photo-field"><button type="button" class="btn photo-add" data-action="entry-photo-add">${ICONS.photo}<span>Add a photo</span></button></div>`;
+  const img = saved ? mediaHtml(item) : `<img class="media" alt="Photo" data-media="${esc(item.media.file)}">`;
+  return `<div class="field photo-field">${img}
+    <button type="button" class="link photo-remove" data-action="entry-photo-remove">Remove photo</button></div>`;
 }
 
 // The ⤢ corner button that opens a drawing in the full-screen viewer.
@@ -167,32 +174,56 @@ export function inbox(items, extracted, { loading = false } = {}) {
   }).join('')}</ul>`;
 }
 
-export const TABS = Object.freeze(['today', 'inbox', 'tasks', 'ideas', 'inspire', 'music']);
-const TAB_LABELS = { today: 'Today', inbox: 'Inbox', tasks: 'Tasks', ideas: 'Ideas', inspire: 'Inspire', music: 'Music' };
+// Four tabs and the + in the middle. Each view belongs to one tab.
+export const TABS = Object.freeze(['today', 'lists', 'me', 'more']);
+const TAB_LABELS = { today: 'Today', lists: 'Lists', me: 'Me', more: 'More' };
+const TAB_ICON = { today: 'today', lists: 'tasks', me: 'user', more: 'inspire' };
+export const TAB_OF = Object.freeze({
+  today: 'today', inbox: 'lists', tasks: 'lists', ideas: 'lists',
+  me: 'me', menu: 'me', atlas: 'me', patterns: 'me', inspire: 'more', music: 'more',
+});
+// Grid columns: Today, Lists, (+), Me, More.
+const COLUMN = { today: 0, lists: 1, me: 3, more: 4 };
 const SLIDE_MS = 1000; // longer than the pill's slide and the icon's bounce
 
-// Where the selected-tab pill is sliding: { from, to, at } — tab indexes (-1: no tab,
-// as on Patterns and Search) and when the switch happened (ms). A re-render on the
-// same view gives back the same object, so the slide carries on instead of restarting.
+const columnOf = (view) => COLUMN[TAB_OF[view]] ?? -1;
+
+// Where the selected-tab pill is sliding: { from, to, at } — grid columns (-1: no tab,
+// as on Search) and when the switch happened (ms). A re-render on the same tab gives
+// back the same object, so the slide carries on instead of restarting.
 export function navSlide(prev, view, nowMs) {
-  const to = TABS.indexOf(view);
+  const to = columnOf(view);
   if (prev && prev.to === to) return prev;
   if (!prev) return { from: to, to, at: -Infinity };
   return { from: prev.to === -1 ? to : prev.to, to, at: nowMs };
 }
 
+export const inboxCountOf = (items) => items.filter((i) => i.kind === 'inbox' || (i.kind === 'idea' && i.status === 'inbox')).length;
+
 // opts: { slide, nowMs } — from navSlide; the pill starts `nowMs - slide.at` into its slide.
 export function bottomNav(view, items, { slide = null, nowMs = 0 } = {}) {
-  const inboxCount = items.filter((i) => i.kind === 'inbox' || (i.kind === 'idea' && i.status === 'inbox')).length;
-  const index = TABS.indexOf(view);
+  const inboxCount = inboxCountOf(items);
+  const current = TAB_OF[view] ?? null;
+  const index = columnOf(view);
   const s = slide && slide.to === index ? slide : { from: index, to: index, at: -Infinity };
   const elapsed = Math.round(Math.min(SLIDE_MS, Math.max(0, nowMs - s.at)));
   const pill = index === -1 ? '' : '<span class="tab-pill" aria-hidden="true"></span>';
   const tab = (id) => `
-    <button class="tab${view === id ? ' active' : ''}" data-action="nav" data-view="${id}" ${view === id ? 'aria-current="page"' : ''}>
-      ${ICONS[id]}<span>${TAB_LABELS[id]}</span>${id === 'inbox' && inboxCount ? '<i class="dot" aria-hidden="true"></i><span class="sr-only">, new</span>' : ''}
+    <button class="tab${current === id ? ' active' : ''}" data-action="nav" data-view="${id}" ${current === id ? 'aria-current="page"' : ''}>
+      ${ICONS[TAB_ICON[id]]}<span>${TAB_LABELS[id]}</span>${id === 'lists' && inboxCount ? '<i class="dot" aria-hidden="true"></i><span class="sr-only">, new in Inbox</span>' : ''}
     </button>`;
-  return `<nav class="tabs" aria-label="Sections" style="--from:${s.from};--to:${s.to};--nav-t:${elapsed}ms">${pill}${TABS.map(tab).join('')}</nav>`;
+  const plus = `<button class="tab-add" data-action="compose-open" aria-label="Add something (hold to record a voice note)">${ICONS.plus}</button>`;
+  return `<nav class="tabs" aria-label="Sections" style="--from:${s.from};--to:${s.to};--nav-t:${elapsed}ms">${pill}${tab('today')}${tab('lists')}${plus}${tab('me')}${tab('more')}</nav>`;
+}
+
+// The switch at the top of Lists (Inbox, Tasks, Ideas) and More (Inspire, Music).
+export function subNav(view, items) {
+  const group = TAB_OF[view];
+  const parts = group === 'lists' ? [['inbox', 'Inbox'], ['tasks', 'Tasks'], ['ideas', 'Ideas']]
+    : group === 'more' ? [['inspire', 'Inspire'], ['music', 'Music']] : null;
+  if (!parts) return '';
+  const n = inboxCountOf(items);
+  return `<div class="seg seg${parts.length} subnav" role="group" aria-label="${group === 'lists' ? 'Lists' : 'More'}">${parts.map(([id, label]) => `<button type="button" class="seg-btn${view === id ? ' on' : ''}" data-action="nav" data-view="${id}" aria-pressed="${view === id}">${label}${id === 'inbox' && n ? ` <b class="seg-count">${n}</b>` : ''}</button>`).join('')}</div>`;
 }
 
 // ---------- link capture ----------
@@ -227,9 +258,9 @@ function artBlock(page) {
 export function inspire(items) {
   const pages = inspirationPages(items);
   if (!pages.length) {
-    return `${menuCard()}${atlasCard()}${systemsSection(items)}<section><h2>Inspiration</h2><p class="empty">One-page things worth coming back to. Send a capture here from the Inbox with "Inspire".</p></section>`;
+    return `<section><h2>Inspiration</h2><p class="empty">One-page things worth coming back to. Send a capture here from the Inbox with "Inspire".</p></section>`;
   }
-  return `${menuCard()}${atlasCard()}${systemsSection(items)}<section><h2>Inspiration</h2><div class="ins-grid">${pages.map((page) => {
+  return `<section><h2>Inspiration</h2><div class="ins-grid">${pages.map((page) => {
     const art = artBlock(page);
     return `
     <button class="ins-card art-${art.kind}" data-action="page-open" data-id="${esc(page.id)}">

@@ -69,7 +69,7 @@ function excerpt(text, query, n = 110) {
 
 // The first field other than the title that holds a query word, for the row's second line.
 function matchLine(item, title, query, { extracted, itemsById }) {
-  const ex = extracted?.get(item.id);
+  const ex = item.kind === 'mood' && !item.media ? null : extracted?.get(item.id);
   const sourceEx = item.sourceIdeaId ? extracted?.get(item.sourceIdeaId) : null;
   const source = item.sourceIdeaId ? itemsById.get(item.sourceIdeaId) : null;
   const w = item.waitingOn;
@@ -139,7 +139,7 @@ function hitRow(item, query, ctx) {
 // results: from search(); ctx: { extracted: Map, items, searching } — searching: a query or a filter is set.
 export function searchResults(results, query, { extracted = null, items = [], searching = false } = {}) {
   if (!searching) {
-    return '<p class="empty">Search ideas, tasks, projects, pages and check-in notes, including what was said in voice notes, seen in photos and written on linked pages.</p>';
+    return '<p class="empty">Search ideas, tasks, projects, pages and mood notes, including what was said in voice notes, seen in photos and written on linked pages.</p>';
   }
   const total = ORDER.reduce((n, [g]) => n + (results[g] ?? []).length, 0);
   // Wins and setbacks are never counted, so a total that includes them shows no number.

@@ -44,7 +44,7 @@ test('empty lists say "Loading from OneDrive…" while the first sync runs', () 
 });
 
 test('empty lists keep their usual text once loaded', () => {
-  assert.match(today([], now), /Nothing for today/);
+  assert.match(today([], now), /Nothing planned for today/);
   assert.match(inbox([], null), /Inbox zero/);
   assert.match(tasksScreen([], now), /No open tasks/);
   assert.match(ideasScreen([]), /Keep an idea/);

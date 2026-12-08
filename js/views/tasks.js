@@ -109,21 +109,25 @@ export function taskRow(task, items, now, contexts) {
   </li>`;
 }
 
-// opts: { context, extracted, contexts, loading, winsDay } — contexts is the settings list (contextList);
-// loading is true while the first sync runs; winsDay is the day the Wins section shows (default today).
-export function today(items, now, { context = null, contexts = [], loading = false, extracted = null, winsDay = null, hasBank = false } = {}) {
+export const TODAY_SHOWN = 3;
+
+// Today: the question card (if any), then today's tasks, three at a time unless
+// showAll. `strip` (the "Me today" strip) goes between the two.
+// opts: { context, contexts, loading, showAll, strip }.
+export function today(items, now, { context = null, contexts = [], loading = false, showAll = false, strip = '' } = {}) {
   const list = todayTasks(items, now, { context });
-  const todayKey = dayKey(now);
+  const shown = showAll ? list : list.slice(0, TODAY_SHOWN);
+  const hidden = list.length - shown.length;
+  const more = hidden > 0
+    ? `<button type="button" class="link today-more" data-action="today-more">${hidden} more for today</button>`
+    : showAll && list.length > TODAY_SHOWN ? '<button type="button" class="link today-more" data-action="today-more">Show fewer</button>' : '';
+  const empty = loading ? LOADING_NOTE
+    : `<div class="empty today-empty"><b>Nothing planned for today.</b> That’s allowed.
+        <button type="button" class="link" data-action="nav" data-view="tasks">Look at your tasks</button></div>`;
   return `
   ${nextCard(items, now)}
-  <section>
-    <h2>Today</h2>
-    ${list.length
-      ? `<ul class="list">${list.map((t) => taskRow(t, items, now, contexts)).join('')}</ul>`
-      : loading ? LOADING_NOTE : '<p class="empty">Nothing for today. Capture something above.</p>'}
-  </section>
-  ${list.length ? `<button class="pick" data-action="pick">${ICONS.dice}<span>Pick one for me</span></button>` : ''}
-  ${loading && !winsOn(items, winsDay ?? todayKey).length ? '' : winsSection(items, winsDay ?? todayKey, todayKey, extracted, { hasBank })}`;
+  ${strip}
+  <section><h2>Today</h2>${list.length ? `<ul class="list">${shown.map((t) => taskRow(t, items, now, contexts)).join('')}</ul>${more}` : empty}</section>`;
 }
 
 // ---------- wins ----------

@@ -120,10 +120,9 @@ test('bankSheet asks what strength today took, last before the buttons', () => {
 
 import { inspire } from '../js/views.js';
 
-test('inspire shows the Atlas card right after the Winning Menu card', () => {
+test('Inspire is reading pages only: Menu, Atlas and Systems moved to Me', () => {
   const html = inspire([]);
-  const [m, a, s] = ['menu-open', 'atlas-open', '🛠 Systems'].map((t) => html.indexOf(t));
-  assert.ok(m >= 0 && m < a && a < s, String([m, a, s]));
+  for (const t of ['menu-open', 'atlas-open', '🛠 Systems']) assert.ok(!html.includes(t), t);
 });
 
 import { sheetEntry } from '../js/bank.js';

@@ -280,3 +280,12 @@ test('wins are never counted in search: no group count, no total for wins alone'
   assert.doesNotMatch(text, /\d+ found/);
   assert.match(text, /Found/);
 });
+
+test('finds a mood by what its voice note said, but not once the voice note is removed', async () => {
+  const { newMood, setVoice } = await import('../js/checkin.js');
+  const voiced = { ...setVoice(newMood(now), { type: 'audio', file: 'm1.m4a' }, now), id: 'm1' };
+  const plain = { ...newMood(now), id: 'm2', notes: 'quiet day' };
+  const extracted = new Map([['m1', { transcript: 'slept badly after the late film' }], ['m2', { transcript: 'slept badly old recording' }]]);
+  const index = buildIndex([voiced, plain], { extracted });
+  assert.deepEqual(ids(search(index, [voiced, plain], 'slept badly')), { checkin: ['m1'] });
+});

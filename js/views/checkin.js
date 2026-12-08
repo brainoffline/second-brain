@@ -4,7 +4,7 @@
 // given as text (aria-label / title, or the digit itself).
 
 import { esc } from '../views.js';
-import { FEELINGS, LEVELS, patternGrid, dayLabel, weekdayOf, MONTHS, levelOf, isEmpty, entryTime } from '../checkin.js';
+import { FEELINGS, LEVELS, OVERALL, overallFace, hasVoice, patternGrid, dayLabel, weekdayOf, MONTHS, levelOf, isEmpty, entryTime } from '../checkin.js';
 
 export { dayLabel };
 
@@ -37,8 +37,11 @@ function summary(c, dietOptions) {
     ? `<span class="ck-diet" title="${esc(diet.map((o) => o.name).join(', '))}">${diet.map((o) => esc(o.emoji)).join(' ')}<span class="sr-only">Diet: ${esc(diet.map((o) => o.name).join(', '))}</span></span>` : '';
   const note = String(c.notes ?? '').trim();
   const dietNote = String(c.dietNote ?? '').trim();
+  const face = overallFace(c.overall);
+  const faceHtml = (face ? `<span class="ck-pill ck-face" title="${esc(face.label)}">${face.face} ${esc(face.label)}</span>` : '')
+    + (hasVoice(c) ? '<span class="ck-pill ck-voice" title="Has a voice note">🎙 Voice note</span>' : '');
   return `
-    <div class="ck-summary">${top}${more}${comedown}${dietHtml}</div>
+    <div class="ck-summary">${faceHtml}${top}${more}${comedown}${dietHtml}</div>
     ${note ? `<p class="card-sub ck-note">📝 ${esc(clip(note))}</p>` : ''}
     ${dietNote ? `<p class="card-sub ck-note">🍽️ ${esc(clip(dietNote))}</p>` : ''}`;
 }
@@ -97,6 +100,60 @@ function moodRow(f, value) {
     </div>`;
 }
 
+// A mood's voice note with Remove, or a button to record one. transcript: what the
+// Mac helper heard, once it has run (until then the note says it is waiting).
+export function voiceField(c, { transcript = '' } = {}) {
+  if (!hasVoice(c)) {
+    return `<div class="field ck-voice-field"><button type="button" class="btn ck-voice-add" data-action="ck-voice"><span aria-hidden="true">🎙</span> Record a voice note</button></div>`;
+  }
+  return `<div class="field ck-voice-field"><span class="field-label">Voice note</span>
+    <audio class="media" controls preload="none" data-media="${esc(c.media.file)}"></audio>
+    ${String(transcript).trim()
+    ? `<p class="ck-transcript">“${esc(String(transcript).trim())}”</p>`
+    : '<p class="muted ck-transcript-wait">The words appear here once your Mac has transcribed it.</p>'}
+    <button type="button" class="link ck-voice-remove" data-action="ck-voice-remove">Remove voice note</button></div>`;
+}
+
+// The five faces: one tap is a whole mood. Tapping the chosen face again clears it.
+export function facesRow(value) {
+  return `<div class="ck-faces" role="group" aria-label="Overall">${OVERALL.map((o) => {
+    const on = value === o.value;
+    return `<button type="button" class="ck-face-btn${on ? ' on' : ''}" data-action="ck-overall" data-value="${o.value}" aria-pressed="${on}" aria-label="${esc(o.label)}"><span aria-hidden="true">${o.face}</span><small>${esc(o.label)}</small></button>`;
+  }).join('')}</div>`;
+}
+
+// The quick mood sheet: a face, the feelings logged most as one-tap chips, diet
+// as icons and a note. The full 14-feeling sheet is one tap away.
+// opts: { today, dietOptions, quick: feeling ids for the chips, isNew }.
+export function quickMoodSheet(c, { today, dietOptions = [], quick = [], isNew = isEmpty(c), transcript = '' }) {
+  const chips = quick.map((id) => FEELINGS.find((f) => f.id === id)).filter(Boolean).map((f) => {
+    const v = levelOf(c.moods?.[f.id]);
+    return `<button type="button" class="chip ck-quick ${tone(f.tone)}${v != null ? ' on' : ''}" data-action="ck-quick" data-feeling="${f.id}" aria-pressed="${v != null}" aria-label="${esc(`${f.label}: ${levelText(v)}`)}">${esc(f.label)}${v != null ? ` <b>${v}</b>` : ''}</button>`;
+  }).join('');
+  const others = FEELINGS.filter((f) => !quick.includes(f.id) && levelOf(c.moods?.[f.id]) !== null).length;
+  const chosen = new Set(c.diet ?? []);
+  const diet = dietOptions.map((o) => {
+    const on = chosen.has(o.id);
+    return `<button type="button" class="chip ck-diet-icon${on ? ' on' : ''}" data-action="ck-diet" data-id="${esc(o.id)}" aria-pressed="${on}" aria-label="${esc(o.name)}" title="${esc(o.name)}">${esc(o.emoji)}</button>`;
+  }).join('');
+  return `
+  <form class="sheet-body checkin-sheet quick-mood" data-form="checkin" data-id="${esc(c.id)}" data-day="${esc(c.day)}" novalidate>
+    <h2 class="ck-title">${isNew && c.day === today ? 'How are you?' : sheetTitle(c, today, isNew)}</h2>
+    <p class="muted ck-hint">One tap is enough. Add more only if you want to.</p>
+    ${facesRow(c.overall ?? null)}
+    <div class="field"><span class="field-label">Anything stronger? <span class="muted">Tap to step 2 → 3 → 4 → off</span></span>
+      <div class="chips">${chips}${others ? `<span class="muted ck-others">+${others} more set</span>` : ''}</div></div>
+    ${dietOptions.length ? `<div class="field"><span class="field-label">Diet</span><div class="chips" role="group" aria-label="Diet">${diet}</div></div>` : ''}
+    <label class="field"><span class="field-label">Why? (optional)</span>
+      <input name="notes" value="${esc(c.notes ?? '')}" autocomplete="off" placeholder="What’s going on"></label>
+    ${voiceField(c, { transcript })}
+    <div class="actions">
+      <button type="button" class="btn btn-strong" data-action="checkin-done">Save</button>
+      <button type="button" class="btn" data-action="checkin-full">All feelings ›</button>
+    </div>
+  </form>`;
+}
+
 function sheetTitle(c, today, isNew) {
   if (c.kind !== 'mood') return c.day === today ? 'How’s your brain today?' : `How was your brain on ${esc(dayLabel(c.day))}?`;
   if (isNew) return c.day === today ? 'How’s your brain right now?' : `How was your brain on ${esc(dayLabel(c.day))}?`;
@@ -107,7 +164,7 @@ function sheetTitle(c, today, isNew) {
 
 // opts: { today, dietOptions, isNew } — today is 'YYYY-MM-DD'; isNew (default: nothing
 // answered yet) when the sheet was opened for a fresh entry.
-export function checkinSheet(c, { today, dietOptions = [], isNew = isEmpty(c) }) {
+export function checkinSheet(c, { today, dietOptions = [], isNew = isEmpty(c), transcript = '' }) {
   const title = sheetTitle(c, today, isNew);
   const group = (t, label) => `
     <fieldset class="ck-group"><legend>${label}</legend>
@@ -122,6 +179,7 @@ export function checkinSheet(c, { today, dietOptions = [], isNew = isEmpty(c) })
   return `
   <form class="sheet-body checkin-sheet" data-form="checkin" data-id="${esc(c.id)}" data-day="${esc(c.day)}" novalidate>
     <h2 class="ck-title">${title}</h2>
+    ${facesRow(c.overall ?? null)}
     <p class="muted ck-hint">Tap how strong each one is (0 none – 4 very). Tap again to leave it blank.</p>
     ${group('positive', 'Good feelings')}
     ${group('hard', 'Hard feelings')}
@@ -136,6 +194,7 @@ export function checkinSheet(c, { today, dietOptions = [], isNew = isEmpty(c) })
     </fieldset>
     <label class="field"><span class="field-label">Notes</span>
       <textarea name="notes" rows="3" placeholder="Anything worth remembering: side-effects, what happened…">${esc(c.notes ?? '')}</textarea></label>
+    ${voiceField(c, { transcript })}
     <div class="field"><span class="field-label">Diet</span>
       <div class="chips" role="group" aria-label="Diet">${chips}</div>
       <button type="button" class="link ck-edit-diet" data-action="diet-edit">Edit diet</button>
@@ -216,7 +275,7 @@ export function patternsScreen(items, today, { weeks = 8, dietOptions = [] } = {
   </div>
   <div class="seg seg3" role="group" aria-label="Show">${seg(4)}${seg(8)}${seg(12)}</div>`;
   if (!g.count) {
-    return `<section class="patterns">${top}<p class="empty">No moods in the last ${weeks} weeks yet. Tap 🧠 Mood? on Today and they’ll show up here, a column a day.</p></section>`;
+    return `<section class="patterns">${top}<p class="empty">No moods in the last ${weeks} weeks yet. Log a mood from Me or the + button and they’ll show up here, a column a day.</p></section>`;
   }
   const n = g.days.length;
   const gap = `<tr class="pat-gap" aria-hidden="true"><td colspan="${n + 1}"></td></tr>`;
@@ -250,6 +309,10 @@ export function patternsScreen(items, today, { weeks = 8, dietOptions = [] } = {
     const inner = v !== null ? `<span>${v}</span>` : at ? '<span aria-hidden="true">⏱</span>' : '';
     return cell(g.days[k], `Comedown, ${dayLabel(g.days[k])}: ${label}`, inner, 'cdv');
   }).join('')}</tr>`;
+  const overallRow = `<tr class="pat-overall"><th scope="row">Overall</th>${g.overall.map((v, k) => {
+    const f = overallFace(v);
+    return cell(g.days[k], `Overall, ${dayLabel(g.days[k])}: ${f ? f.label : g.checked[k] ? 'not given' : 'no mood logged'}`, f ? `<span aria-hidden="true">${f.face}</span>` : '', 'ov');
+  }).join('')}</tr>`;
   const legend = `
   <div class="pat-legend" aria-hidden="true">
     <span class="lg"><i class="sw lv pos l1"></i><i class="sw lv pos l2"></i><i class="sw lv pos l3"></i><i class="sw lv pos l4"></i> Good</span>
@@ -267,6 +330,7 @@ export function patternsScreen(items, today, { weeks = 8, dietOptions = [] } = {
         <thead><tr><th scope="col" class="pat-corner"><span class="sr-only">Day</span></th>${g.days.map((d, i) => dayHead(d, i, g.counts[i])).join('')}</tr></thead>
         <tbody>
           <tr class="pat-cd"><th scope="row">Comedown</th><td colspan="${n}" class="pat-line-cell">${comedownLine(g.comedown, g.days)}</td></tr>
+          ${overallRow}
           ${comedownRow}
           ${notesRow}
           ${g.rows.map(feelingRow).join('')}

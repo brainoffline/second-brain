@@ -5,7 +5,7 @@
 
 import { esc } from '../views.js';
 import { dayLabel } from '../checkin.js';
-import { OBSTACLES, EXAMPLES, currentVersion, activeSystems, restingSystems } from '../stop.js';
+import { OBSTACLES, EXAMPLES, currentVersion, activeSystems, restingSystems, allSetbacks } from '../stop.js';
 
 const obstacleLabels = (ids) => OBSTACLES.filter((o) => (ids ?? []).includes(o.id)).map((o) => o.label).join(' · ');
 const day = (iso) => dayLabel(new Date(iso).toLocaleDateString('en-CA'));
@@ -118,21 +118,28 @@ export function systemCard(sys) {
 export function systemsSection(items) {
   const active = activeSystems(items);
   const resting = restingSystems(items);
-  const body = active.length || resting.length
+  const setbacks = allSetbacks(items);
+  const systems = active.length || resting.length
     ? `${active.map(systemCard).join('')}${resting.length ? `
       <details class="systems-resting">
         <summary>Resting</summary>
         ${resting.map(systemCard).join('')}
       </details>` : ''}`
     : '<p class="empty">Systems you build after a setback live here.</p>';
-  return `<section class="systems"><h2>🛠 Systems</h2>${body}</section>`;
+  // Folded and uncounted: there to look back on and edit, never a tally.
+  const past = setbacks.length ? `
+      <details class="systems-resting setbacks-past">
+        <summary>Past setbacks</summary>
+        <ul class="list">${setbacks.map(setbackRow).join('')}</ul>
+      </details>` : '';
+  return `<section class="systems"><h2>🛠 Systems</h2>${systems}${past}</section>`;
 }
 
 function setbackRow(s) {
   return `
       <li><button type="button" class="row" data-action="setback-open" data-id="${esc(s.id)}">
         <span class="row-main"><span class="row-title">${esc(dayLabel(s.day))}</span>
-        ${s.facts ? `<span class="row-sub">${esc(s.facts)}</span>` : ''}</span>
+        ${s.facts || s.obstacles?.length ? `<span class="row-sub">${esc(s.facts || obstacleLabels(s.obstacles))}</span>` : ''}</span>
       </button></li>`;
 }
 
@@ -175,7 +182,9 @@ export function systemSheet(sys, { setbacks = [], adjusting = false } = {}) {
 }
 
 // A setback looked back on: facts first, the story folded away.
-export function setbackSheet(s, { system = null } = {}) {
+// opts: { system — its linked system, editing — show the edit form }.
+export function setbackSheet(s, { system = null, editing = false } = {}) {
+  if (editing) return setbackEditSheet(s);
   return `
   <div class="sheet-body setback-sheet" data-id="${esc(s.id)}">
     <div class="card-label">Setback · ${esc(dayLabel(s.day))}</div>
@@ -185,10 +194,37 @@ export function setbackSheet(s, { system = null } = {}) {
     ${s.friend ? `<div class="bank-part"><span class="field-label">To a friend</span><p>${esc(s.friend)}</p></div>` : ''}
     ${s.story ? `<details class="setback-story"><summary>Show what my head said</summary><p>${esc(s.story)}</p></details>` : ''}
     <div class="actions">
+      <button type="button" class="btn" data-action="setback-edit" data-id="${esc(s.id)}">Edit</button>
       <button type="button" class="btn btn-quiet" data-action="close">Close</button>
       <button type="button" class="btn btn-quiet" data-action="setback-bin" data-id="${esc(s.id)}">Delete</button>
     </div>
   </div>`;
+}
+
+// Editing a saved setback: same order as the look-back, the story still folded.
+function setbackEditSheet(s) {
+  const chips = OBSTACLES.map((o) => {
+    const on = s.obstacles.includes(o.id);
+    return `<button type="button" class="chip${on ? ' on' : ''}" data-action="setback-obstacle" data-id="${o.id}" aria-pressed="${on}" title="${esc(o.hint)}">${esc(o.label)}</button>`;
+  }).join('');
+  return `
+  <form class="sheet-body setback-sheet setback-edit" data-form="setback-edit" data-id="${esc(s.id)}" novalidate>
+    <div class="card-label">Setback · ${esc(dayLabel(s.day))}</div>
+    <label class="field"><span class="field-label">What happened</span>
+      <textarea name="facts" rows="3">${esc(s.facts)}</textarea></label>
+    <div class="field"><span class="field-label">Obstacle</span>
+      <div class="chips" role="group" aria-label="Obstacle">${chips}</div></div>
+    <label class="field"><span class="field-label">Anything else about it?</span>
+      <input name="obstacleNote" value="${esc(s.obstacleNote)}" autocomplete="off"></label>
+    <label class="field"><span class="field-label">To a friend</span>
+      <textarea name="friend" rows="2">${esc(s.friend)}</textarea></label>
+    <details class="setback-story"><summary>What my head said</summary>
+      <textarea name="story" rows="3">${esc(s.story)}</textarea></details>
+    <div class="actions">
+      <button type="button" class="btn btn-strong" data-action="setback-edit-save" data-id="${esc(s.id)}">Save</button>
+      <button type="button" class="btn btn-quiet" data-action="setback-open" data-id="${esc(s.id)}">Cancel</button>
+    </div>
+  </form>`;
 }
 
 // A check task that has run out: how the system is going, not "still want this?".

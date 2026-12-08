@@ -4,7 +4,7 @@ import { contextById } from './contexts.js';
 import { quadrantOf } from './grid.js';
 import { isWaiting } from './waiting.js';
 import { localDay } from './model.js';
-import { isEmpty } from './checkin.js';
+import { isEmpty, hasVoice } from './checkin.js';
 import { isBank, isEmptyBank } from './bank.js';
 import { isSetback, isEmptySetback, isSystem, currentVersion } from './stop.js';
 import { isWin } from './menu.js';
@@ -32,7 +32,9 @@ export function searchText(item, ctx) {
   }
   if (item.kind === 'win') parts.push(item.note);
   if (item.kind === 'system') parts.push(...(item.versions ?? []).flatMap((v) => [v.text, v.learned]));
-  parts.push(...extractedText(extracted?.get(item.id)));
+  // A mood's transcript counts only while its voice note is still attached.
+  const own = extracted?.get(item.id);
+  if (item.kind !== 'mood' || hasVoice(item)) parts.push(...extractedText(own));
   if (item.sourceIdeaId) {
     const source = itemsById?.get(item.sourceIdeaId);
     if (source) parts.push(source.text, source.note, source.url);

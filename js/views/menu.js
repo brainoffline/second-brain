@@ -3,7 +3,7 @@
 // promote button. Pure: state in, markup out; events are wired in main.js
 // through data-action. No counts anywhere: only dates appear as numbers.
 
-import { esc } from '../views.js';
+import { esc, photoField } from '../views.js';
 import { MONTHS } from '../checkin.js';
 import { menuSections } from '../menu.js';
 import { strengthChips } from './strengths.js';
@@ -71,6 +71,7 @@ export function winSheet(w, { projects = [], linked = null, saved = false, stren
       <textarea name="text" rows="2">${esc(w.text)}</textarea></label>
     <label class="field"><span class="field-label">Roughly when (a year is enough)</span>
       <input name="when" value="${esc(w.when ?? '')}" placeholder="2026" inputmode="numeric" autocomplete="off"></label>
+    ${photoField(w, { saved })}
     <label class="bank-win"><input type="checkbox" name="biggest"${w.biggest ? ' checked' : ''}> <span>⭐ Biggest</span></label>
     ${strengths ? strengthChips(strengths, w.strengths ?? [], { label: 'Which strength?' }) : ''}
     <label class="field"><span class="field-label">For a goal (optional)</span>

@@ -2,7 +2,7 @@
 // reread sheet. Pure: state in, markup out. Events are wired in main.js
 // through data-action. No counts anywhere: evidence, not a score.
 
-import { esc } from '../views.js';
+import { esc, photoField } from '../views.js';
 import { dayLabel } from '../checkin.js';
 import { biggestBlock } from './menu.js';
 import { strengthChips } from './strengths.js';
@@ -56,6 +56,7 @@ export function bankSheet(entry, { wins = [], today, saved = false, strengths = 
     </fieldset>
     <label class="field"><span class="field-label">Progress</span>
       <textarea name="progress" rows="2" placeholder="What's a bit further along than yesterday?">${esc(entry.progress ?? '')}</textarea></label>
+    ${photoField(entry, { saved })}
     ${strengths ? strengthChips(strengths, entry.strengths ?? [], { label: 'What strength did today take?' }) : ''}
     <div class="actions">
       <button type="button" class="btn btn-strong" data-action="bank-save">Save</button>
