@@ -279,3 +279,23 @@ test('a mood voice note shows its transcript once the Mac has run, and says so b
   const me = meScreen(timeline([row], at(2026, 12, 8, 20)), { today: '2026-12-08', transcriptOf: (id) => (id === 'mood-t' ? 'slept badly' : '') });
   assert.match(me, /🙁 Low · slept badly/);
 });
+
+test('Me search finds a mood by its transcript, from any day, and shows the words', async () => {
+  const { timeline } = await import('../js/me.js');
+  const { meScreen } = await import('../js/views/me.js');
+  const { newMood, setVoice } = await import('../js/checkin.js');
+  const now = new Date(2026, 11, 9, 10);
+  const old = { ...setVoice(newMood(new Date(2026, 9, 1, 9)), { type: 'audio', file: 'a.m4a' }, now), id: 'mood-old' };
+  const unvoiced = { ...newMood(new Date(2026, 11, 8, 9)), id: 'mood-plain', notes: 'quiet day' };
+  const said = { 'mood-old': 'woke up with a headache after the late film', 'mood-plain': 'headache stale' };
+  const transcriptOf = (id) => said[id] ?? '';
+  const all = [old, unvoiced];
+  assert.equal(timeline(all, now).length, 1, 'the old mood is outside two weeks');
+  const rows = timeline(all, now, { query: 'HEADACHE', transcriptOf });
+  assert.deepEqual(rows.map((r) => r.item.id), ['mood-old']);
+  const html = meScreen(rows, { query: 'headache', transcriptOf, earlier: true });
+  assert.match(html, /data-me-search value="headache"/);
+  assert.match(html, /<mark>headache<\/mark>/);
+  assert.doesNotMatch(html, /me-earlier/, 'no Show earlier while searching');
+  assert.match(meScreen([], { query: 'zebra' }), /Nothing in Me matches “zebra”/);
+});

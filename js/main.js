@@ -49,7 +49,7 @@ const app = document.getElementById('app');
 const overlay = document.getElementById('overlay');
 const toastEl = document.getElementById('toast');
 
-const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', ideasShow: 'all', ideasContext: null, searchQuery: '', searchFilters: {}, searchMore: false, searchFrom: 'today', searchFocus: false, authProblem: false, googleNeeded: false, syncing: false, firstSyncDone: false, syncedOnce: false, patternWeeks: 8, patternsToEnd: false, winsDay: null, winsDayOn: null, todayAll: false, meFilter: 'all', meDays: meLib.ME_DAYS, listsView: 'tasks', moreView: 'inspire' };
+const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', ideasShow: 'all', ideasContext: null, searchQuery: '', searchFilters: {}, searchMore: false, searchFrom: 'today', searchFocus: false, authProblem: false, googleNeeded: false, syncing: false, firstSyncDone: false, syncedOnce: false, patternWeeks: 8, patternsToEnd: false, winsDay: null, winsDayOn: null, todayAll: false, meFilter: 'all', meDays: meLib.ME_DAYS, meQuery: '', listsView: 'tasks', moreView: 'inspire' };
 const cache = createIdbCache('secondbrain-cache');
 let store;
 let msAuth = null;
@@ -378,12 +378,7 @@ function render() {
     const loading = firstLoad();
     const view = {
       today: () => todayHtml(all, now, loading),
-      me: () => meViews.meScreen(meLib.timeline(all, now, { filter: state.meFilter, days: state.meDays }), {
-        filter: state.meFilter, today: checkin.dayKey(now), titleOf: winTitle,
-        transcriptOf: (id) => store.extracted(id)?.transcript ?? '',
-        earlier: meLib.hasEarlier(all, now, { filter: state.meFilter, days: state.meDays }),
-        systemsHtml: stopViews.systemsSection(all),
-      }),
+      me: () => meViews.meScreen(meRows(all, now), { ...meOpts(all, now), systemsHtml: stopViews.systemsSection(all) }),
       inbox: () => views.inbox(all, store.allExtracted(), { loading }),
       tasks: () => taskViews.tasksScreen(all, now, { context: state.tasksContext, contexts: contextList(settings()), mode: state.tasksMode, extracted: store.allExtracted(), projectsHtml: projectViews.projectStrip(all), loading }),
       ideas: () => ideaViews.ideasScreen(all, { show: state.ideasShow, context: state.ideasContext, contexts: contextList(settings()), extracted: store.allExtracted(), loading }),
@@ -398,7 +393,7 @@ function render() {
         resultsHtml: searchResultsHtml(all),
       }),
     }[state.view]();
-    const typing = document.activeElement?.matches?.('[data-search-input]') ? document.activeElement : null;
+    const typing = document.activeElement?.matches?.('[data-search-input], [data-me-search]') ? document.activeElement : null;
     const patScroll = app.querySelector('.pat-scroll')?.scrollLeft ?? null;
     // The tab pill slides from the last tab; re-renders carry the slide on, not restart it.
     const nowMs = performance.now();
@@ -410,9 +405,32 @@ function render() {
     markArrivals(all);
     resolveMedia(app);
     keepSearchFocus(typing);
+    if (typing?.matches('[data-me-search]')) {
+      const input = app.querySelector('[data-me-search]');
+      input?.focus({ preventScroll: true });
+      input?.setSelectionRange(typing.selectionStart, typing.selectionEnd);
+    }
     keepPatternsScroll(patScroll);
     refreshProjectPage();
   });
+}
+
+// ---------- Me search ----------
+
+const meTranscript = (id) => store.extracted(id)?.transcript ?? '';
+const meRows = (all, now) => meLib.timeline(all, now, { filter: state.meFilter, days: state.meDays, query: state.meQuery, titleOf: winTitle, transcriptOf: meTranscript });
+const meOpts = (all, now) => ({
+  filter: state.meFilter, today: checkin.dayKey(now), titleOf: winTitle, transcriptOf: meTranscript, query: state.meQuery,
+  earlier: meLib.hasEarlier(all, now, { filter: state.meFilter, days: state.meDays }),
+});
+
+// Typing repaints only the timeline, so the input keeps its caret.
+function paintMeTimeline() {
+  const box = document.getElementById('me-timeline');
+  if (!box) return;
+  const all = items();
+  const now = new Date();
+  box.innerHTML = meViews.meTimeline(meRows(all, now), meOpts(all, now));
 }
 
 // ---------- search ----------
@@ -475,6 +493,11 @@ function closeSearch() {
 }
 
 app.addEventListener('input', (event) => {
+  if (event.target.matches('[data-me-search]')) {
+    state.meQuery = event.target.value;
+    paintMeTimeline();
+    return;
+  }
   if (!event.target.matches('[data-search-input]')) return;
   state.searchQuery = event.target.value;
   paintSearchResults();

@@ -2062,3 +2062,4 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 .photo-remove { padding-left: 0; }
 .ck-transcript { margin: 2px 0 0; font-style: italic; }
 .ck-transcript-wait { margin: 2px 0 0; font-size: 14px; }
+.me-search { margin: 10px 0 0; }
