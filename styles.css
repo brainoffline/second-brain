@@ -2063,3 +2063,11 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 .ck-transcript { margin: 2px 0 0; font-style: italic; }
 .ck-transcript-wait { margin: 2px 0 0; font-size: 14px; }
 .me-search { margin: 10px 0 0; }
+
+/* Splash: shown from the first paint until the first screen is ready. */
+#splash { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; background: var(--page); color: var(--text); transition: opacity .3s ease; }
+#splash.gone { opacity: 0; pointer-events: none; }
+.splash-icon { width: min(64vw, 300px); height: auto; animation: splash-pulse 1.6s ease-in-out infinite; }
+.splash-build { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); margin: 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+@keyframes splash-pulse { 50% { opacity: .55; } }
+@media (prefers-reduced-motion: reduce) { .splash-icon { animation: none; } }

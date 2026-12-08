@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Voice lab · Second Brain</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --soft:#6b6b70; --line:#e2e0da; --accent:#3b6df0; --good:#1f8a4c; --bad:#c2410c; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141416; --card:#1f1f23; --ink:#f2f2f4; --soft:#a0a0a8; --line:#33333a; --accent:#7c9cff; --good:#4cc38a; --bad:#ff8a5c; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; padding: env(safe-area-inset-top) 0 40px; }
+  main { max-width: 760px; margin: 0 auto; padding: 16px; display: grid; gap: 14px; }
+  h1 { font-size: 1.4rem; margin: 4px 0 0; }
+  h2 { font-size: 1rem; margin: 0 0 8px; }
+  .sub { color: var(--soft); font-size: .9rem; margin: 0; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  label { display: grid; gap: 4px; font-size: .85rem; color: var(--soft); }
+  select, input[type=text], textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; width: 100%; }
+  textarea { min-height: 96px; resize: vertical; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+  .row > label { flex: 1 1 180px; }
+  .check { display: flex; gap: 8px; align-items: center; color: var(--ink); font-size: .95rem; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 10px; padding: 9px 14px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  #go { width: 100%; padding: 16px; font-size: 1.15rem; border-radius: 14px; }
+  #go.on { background: var(--bad); border-color: var(--bad); }
+  .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  #status { font-size: .9rem; color: var(--soft); margin: 8px 0 0; min-height: 1.3em; }
+  #status.err { color: var(--bad); }
+  #heard { min-height: 120px; font-size: 1.15rem; line-height: 1.5; padding: 12px; background: var(--bg); border-radius: 10px; border: 1px solid var(--line); white-space: pre-wrap; }
+  #interim { color: var(--soft); font-style: italic; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 10px; }
+  .stat { background: var(--bg); border-radius: 10px; padding: 8px 10px; }
+  .stat b { display: block; font-size: 1.15rem; }
+  .stat span { font-size: .75rem; color: var(--soft); }
+  #level { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 10px; }
+  #level > div { height: 100%; width: 0; background: var(--good); }
+  .faces { display: flex; gap: 6px; flex-wrap: wrap; }
+  .faces button.sel { background: var(--accent); color: #fff; border-color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: .8rem; }
+  th, td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  .hint { font-size: .85rem; color: var(--soft); margin: 6px 0 0; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; font-size: .85rem; }
+  dt { color: var(--soft); }
+  dd { margin: 0; word-break: break-word; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Voice lab</h1>
+    <p class="sub">Try live speech-to-text methods on this device. Nothing here touches your Second Brain data.</p>
+  </header>
+
+  <section>
+    <h2>1. Pick a method</h2>
+    <div class="row">
+      <label>Method <select id="method"></select></label>
+      <label id="backendWrap">Runs on <select id="backend">
+        <option value="auto">Best available</option>
+        <option value="webgpu">Graphics chip (WebGPU)</option>
+        <option value="wasm">Processor (WASM)</option>
+      </select></label>
+      <label>Language <select id="lang">
+        <option value="en-US">English (US)</option>
+        <option value="en-GB">English (UK)</option>
+      </select></label>
+    </div>
+    <div id="webOpts" class="row" style="margin-top:10px">
+      <label class="check"><input type="checkbox" id="local"> Keep audio on this device</label>
+      <button id="install" hidden>Download speech pack</button>
+    </div>
+    <p class="hint" id="methodNote"></p>
+    <div class="row" style="margin-top:10px">
+      <button id="load" class="primary">Load model</button>
+    </div>
+    <div class="bar"><div id="bar"></div></div>
+    <p id="status"></p>
+  </section>
+
+  <section>
+    <h2>2. Read this aloud</h2>
+    <textarea id="passage"></textarea>
+    <label class="check" style="margin-top:8px"><input type="checkbox" id="free"> Free talk, don't score accuracy</label>
+  </section>
+
+  <section>
+    <button id="go" class="primary" disabled>Start</button>
+    <div id="level"><div></div></div>
+    <h2 style="margin-top:12px">What it heard</h2>
+    <div id="heard"><span id="committed"></span> <span id="interim"></span></div>
+    <div class="stats">
+      <div class="stat"><b id="sElapsed">–</b><span>Time talking</span></div>
+      <div class="stat"><b id="sFirst">–</b><span>First words after</span></div>
+      <div class="stat"><b id="sStep">–</b><span>Each update takes</span></div>
+      <div class="stat"><b id="sFinal">–</b><span>Stop → final text</span></div>
+      <div class="stat"><b id="sAcc">–</b><span>Words right</span></div>
+    </div>
+    <div id="rateWrap" hidden style="margin-top:12px">
+      <h2>How did it feel?</h2>
+      <div class="faces" id="faces"></div>
+      <label style="margin-top:8px">Notes <input type="text" id="notes" placeholder="e.g. lagged a lot, missed names"></label>
+      <p class="hint">Saved to the results below automatically.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. Results on this device</h2>
+    <label>This device is <input type="text" id="deviceName" placeholder="e.g. iPhone 17, Work laptop"></label>
+    <div class="scroll" style="margin-top:10px"><table id="results"></table></div>
+    <div class="row" style="margin-top:10px">
+      <button id="copy">Copy results</button>
+      <button id="download">Download</button>
+      <button id="clear">Clear</button>
+    </div>
+    <p class="hint">Copy and paste these back to Claude to compare devices.</p>
+  </section>
+
+  <section>
+    <h2>This device</h2>
+    <dl id="info"></dl>
+    <div class="row" style="margin-top:10px">
+      <button id="forget">Delete downloaded models</button>
+    </div>
+  </section>
+</main>
+<script type="module" src="lab.js"></script>
+</body>
+</html>

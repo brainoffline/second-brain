@@ -368,6 +368,21 @@ function openDoneTask(id) {
 
 let renderQueued = false;
 let navSlide = null; // views.navSlide: where the selected-tab pill is sliding from and to
+// The splash stays until the first screen has its data (or 5 s, if OneDrive is
+// slow), and for at least 0.6 s from page start so it never just flickers.
+const SPLASH_MIN_MS = 600;
+const SPLASH_MAX_MS = 5000;
+function hideSplash(force = false) {
+  const splash = document.getElementById('splash');
+  if (!splash || splash.classList.contains('gone')) return;
+  if (!force && firstLoad()) return;
+  const wait = SPLASH_MIN_MS - performance.now();
+  if (wait > 0) { setTimeout(() => hideSplash(true), wait); return; }
+  splash.classList.add('gone');
+  setTimeout(() => splash.remove(), 400);
+}
+setTimeout(() => hideSplash(true), SPLASH_MAX_MS);
+
 function render() {
   if (renderQueued) return;
   renderQueued = true;
@@ -412,6 +427,7 @@ function render() {
     }
     keepPatternsScroll(patScroll);
     refreshProjectPage();
+    hideSplash();
   });
 }
 
