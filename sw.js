@@ -2,7 +2,7 @@
 // soon as there is a connection), with a short wait before falling back to
 // the saved copy on a bad connection.
 
-const CACHE = 'secondbrain-shell-v32';
+const CACHE = 'secondbrain-shell-v33';
 const WAIT_MS = 4000;
 const SHELL = [
   './', 'index.html', 'styles.css', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest',

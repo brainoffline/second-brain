@@ -32,6 +32,17 @@
   #status.err { color: var(--bad); }
   #heard { min-height: 120px; font-size: 1.15rem; line-height: 1.5; padding: 12px; background: var(--bg); border-radius: 10px; border: 1px solid var(--line); white-space: pre-wrap; }
   #interim { color: var(--soft); font-style: italic; }
+  #heard { line-height: 2.1; }
+  .w { border-radius: 4px; padding: 0 2px; }
+  .w.right { color: var(--good); }
+  .w.close { background: color-mix(in srgb, #e0a100 22%, transparent); }
+  .w.wrong { background: color-mix(in srgb, var(--bad) 20%, transparent); color: var(--bad); }
+  .w.missed { color: var(--soft); text-decoration: line-through; opacity: .75; }
+  .w.extra { color: var(--bad); text-decoration: underline dotted; font-style: italic; }
+  .w rt { font-size: .62em; color: var(--soft); font-style: normal; }
+  #wordKey { margin-top: 8px; font-size: .85rem; color: var(--soft); display: grid; gap: 4px; }
+  #wordKey .keys { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+  .back { display: inline-block; margin-bottom: 6px; color: var(--accent); text-decoration: none; font-size: .95rem; }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 10px; }
   .stat { background: var(--bg); border-radius: 10px; padding: 8px 10px; }
   .stat b { display: block; font-size: 1.15rem; }
@@ -54,6 +65,7 @@
 <body>
 <main>
   <header>
+    <a class="back" href="../">‹ Second Brain</a>
     <h1>Voice lab</h1>
     <p class="sub">Try live speech-to-text methods on this device. Nothing here touches your Second Brain data.</p>
   </header>
@@ -95,6 +107,10 @@
     <div id="level"><div></div></div>
     <h2 style="margin-top:12px">What it heard</h2>
     <div id="heard"><span id="committed"></span> <span id="interim"></span></div>
+    <div id="wordKey" hidden>
+      <b id="wordCounts"></b>
+      <div class="keys"><span class="w right">right</span><ruby class="w close">close<rt>passage word</rt></ruby><ruby class="w wrong">wrong<rt>passage word</rt></ruby><span class="w missed">missed</span><span class="w extra">extra</span></div>
+    </div>
     <div class="stats">
       <div class="stat"><b id="sElapsed">–</b><span>Time talking</span></div>
       <div class="stat"><b id="sFirst">–</b><span>First words after</span></div>

@@ -1,5 +1,5 @@
 // Voice lab: compare live speech-to-text methods on this device.
-import { wordErrorRate, cleanTranscript, joinText, describeDevice } from './score.js';
+import { wordErrorRate, cleanTranscript, joinText, describeDevice, alignWords, countWords } from './score.js';
 
 const $ = (id) => document.getElementById(id);
 const RATE = 16000;
@@ -482,6 +482,7 @@ async function toggle() {
   $('committed').textContent = '';
   $('interim').textContent = '';
   $('rateWrap').hidden = true;
+  $('wordKey').hidden = true;
   ['sFirst', 'sStep', 'sFinal', 'sAcc'].forEach((id) => { $(id).textContent = '–'; });
   try {
     if (m.kind === 'web') startWeb();
@@ -535,7 +536,10 @@ function done() {
   $('sFinal').textContent = secs(finalMs);
   $('sAcc').textContent = lastResult.accuracyPct == null ? '–' : `${lastResult.accuracyPct}%`;
   if (steps.length) $('sStep').textContent = `${lastResult.updateMs} ms`;
-  $('committed').textContent = text;
+  if (wer == null) {
+    $('committed').textContent = text;
+    $('wordKey').hidden = true;
+  } else showMarked($('passage').value, text);
   $('interim').textContent = '';
   $('go').textContent = 'Start';
   $('go').classList.remove('on');
@@ -545,6 +549,21 @@ function done() {
   renderFaces();
   setStatus('Saved. Rate it, then try another method.');
   run = null;
+}
+
+// After a scored test: each word marked right, close, wrong, missed or extra.
+function showMarked(passage, text) {
+  const esc = (v) => String(v ?? '').replace(/[<&"]/g, (c) => ({ '<': '&lt;', '&': '&amp;', '"': '&quot;' })[c]);
+  const steps = alignWords(passage, text);
+  $('committed').innerHTML = steps.map((st) => {
+    if (st.type === 'right') return `<span class="w right">${esc(st.heard)}</span>`;
+    if (st.type === 'missed') return `<span class="w missed" title="Not heard">${esc(st.expected)}</span>`;
+    if (st.type === 'extra') return `<span class="w extra" title="Not in the passage">${esc(st.heard)}</span>`;
+    return `<ruby class="w ${st.type}" title="Passage says: ${esc(st.expected)}">${esc(st.heard)}<rt>${esc(st.expected)}</rt></ruby>`;
+  }).join(' ');
+  const n = countWords(steps);
+  $('wordCounts').textContent = `${n.right} right · ${n.close} close · ${n.wrong} wrong · ${n.missed} missed · ${n.extra} extra`;
+  $('wordKey').hidden = false;
 }
 
 // ---------- results ----------
