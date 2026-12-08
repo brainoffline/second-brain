@@ -1,77 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <path id="h" d="M250 108C220 88 178 92 162 118C126 108 96 134 100 168C70 182 62 222 84 246C62 272 70 314 104 324C104 356 138 378 170 368C186 396 226 404 250 386Z"/>
-    <clipPath id="l"><use href="#h"/></clipPath>
-    <clipPath id="r"><use href="#h" transform="translate(512 0) scale(-1 1)"/></clipPath>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#2a2833"/><stop offset="1" stop-color="#15141a"/>
-    </linearGradient>
-    <linearGradient id="grey" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#6b7280"/><stop offset="1" stop-color="#3f444e"/>
-    </linearGradient>
-    <linearGradient id="link" x1="1" y1="0" x2="0" y2="0">
-      <stop offset="0" stop-color="#c3c9d4"/><stop offset="1" stop-color="#ffd43b"/>
-    </linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a2833"/><stop offset="1" stop-color="#15141a"/></linearGradient>
+    <linearGradient id="glow" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="414"><stop offset="0" stop-color="#ffd43b"/><stop offset="1" stop-color="#ff922b"/></linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-
-  <!-- left: bright and colourful -->
-  <g clip-path="url(#l)">
-    <rect x="40" y="80" width="230" height="340" fill="#ff6b6b"/>
-    <circle cx="120" cy="140" r="78" fill="#ffd43b"/>
-    <circle cx="214" cy="150" r="62" fill="#ff922b"/>
-    <circle cx="84" cy="250" r="70" fill="#51cf66"/>
-    <circle cx="190" cy="250" r="58" fill="#f06595"/>
-    <circle cx="118" cy="340" r="64" fill="#339af0"/>
-    <circle cx="214" cy="350" r="56" fill="#845ef7"/>
-    <circle cx="160" cy="196" r="30" fill="#22b8cf"/>
-    <g fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" opacity=".85">
-      <path d="M150 128c22 6 34 24 30 44"/>
-      <path d="M100 196c26-8 52 4 60 26"/>
-      <path d="M200 226c-22 10-28 34-14 52"/>
-      <path d="M96 290c24 0 44 14 48 36"/>
-      <path d="M186 312c18 8 30 26 26 46"/>
-    </g>
-  </g>
-
-  <!-- right: grey circuit board -->
-  <g clip-path="url(#r)">
-    <rect x="250" y="80" width="230" height="340" fill="url(#grey)"/>
-    <g fill="none" stroke="#c3c9d4" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M262 150h44l24-24h44"/>
-      <path d="M262 210h70l20 20h70"/>
-      <path d="M262 280h40l26-26h40v-30"/>
-      <path d="M262 340h56l22 22h44"/>
-      <path d="M330 126v-14"/>
-      <path d="M352 230v46h50"/>
-      <path d="M318 340v-40h32"/>
-    </g>
-    <g fill="#e9ecef">
-      <circle cx="374" cy="126" r="10"/>
-      <circle cx="330" cy="108" r="8"/>
-      <circle cx="422" cy="230" r="10"/>
-      <circle cx="368" cy="224" r="10"/>
-      <circle cx="402" cy="276" r="10"/>
-      <circle cx="350" cy="300" r="8"/>
-      <circle cx="384" cy="362" r="10"/>
-    </g>
-    <g fill="#3f444e" stroke="#c3c9d4" stroke-width="3">
-      <rect x="390" y="168" width="34" height="26" rx="4"/>
-      <rect x="402" y="310" width="30" height="24" rx="4"/>
-    </g>
-  </g>
-
-  <!-- the bridge: circuits turn into colour where the halves meet -->
-  <g fill="none" stroke="url(#link)" stroke-width="8" stroke-linecap="round">
-    <path d="M232 150h46"/>
-    <path d="M232 210h46"/>
-    <path d="M232 280h46"/>
-    <path d="M232 340h46"/>
-  </g>
-  <g stroke="#15141a" stroke-width="4">
-    <circle cx="256" cy="150" r="11" fill="#ffd43b"/>
-    <circle cx="256" cy="210" r="11" fill="#22b8cf"/>
-    <circle cx="256" cy="280" r="11" fill="#f06595"/>
-    <circle cx="256" cy="340" r="11" fill="#845ef7"/>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <g fill="none" stroke="url(#glow)" stroke-width="36" stroke-linecap="round">
+    <path d="M324.8 334.3A120 120 0 1 0 187.2 334.3"/>
+    <path d="M256 236V396"/>
   </g>
 </svg>
