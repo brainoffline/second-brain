@@ -11,9 +11,10 @@ const BY_ID = {
   'inspiration-gtd': 'gtd',
   'inspiration-atomic-habits': 'atomic',
   'inspiration-be-kind': 'kind',
+  'inspiration-my-day': 'routine',
 };
 
-export const ART_KINDS = ['habits', 'gtd', 'atomic', 'kind', 'photo', 'sun'];
+export const ART_KINDS = ['habits', 'gtd', 'atomic', 'kind', 'routine', 'photo', 'sun'];
 
 export function artFor(page) {
   if (page.card && ART_KINDS.includes(page.card)) return page.card;
@@ -103,7 +104,24 @@ function sun() {
     ${[[30, 0, 12], [60, 4, 14], [150, 2, 13], [176, 6, 11]].map(([x, d, t]) => `<circle class="a-rise" cx="${x}" cy="146" r="4" fill="rgba(255,255,255,.7)" style="--d:${d}s;--t:${t}s"/>`).join('')}`);
 }
 
-const ART = { kind, habits, gtd, atomic, sun };
+// My work day: the sun travels from sunrise, over the desk, to sunset and home.
+function routine() {
+  const sky = 'M20 112Q100 -4 180 112';
+  return svg(`
+    <path d="${sky}" fill="none" stroke="rgba(255,255,255,.8)" stroke-width="2" stroke-dasharray="3 6"/>
+    <line x1="8" y1="112.5" x2="192" y2="112.5" stroke="rgba(255,255,255,.9)" stroke-width="2"/>
+    <g transform="translate(20 96)"><path d="M-12 16a12 12 0 0 1 24 0z" fill="#ffd43b"/></g>
+    <g transform="translate(100 82)" fill="#fff">
+      <rect x="-15" y="0" width="30" height="20" rx="3"/><rect x="-11" y="4" width="22" height="12" rx="1.5" fill="#748ffc"/>
+      <rect x="-20" y="22" width="40" height="4" rx="2"/>
+    </g>
+    <g transform="translate(180 90)" fill="#fff">
+      <path d="M-12 22v-12l12-10 12 10v12z"/><rect x="-4" y="12" width="8" height="10" fill="#f08c00"/>
+    </g>
+    <g class="a-travel" style="offset-path: path('${sky}')"><circle r="9" fill="#ffd43b"/><circle r="13" fill="none" stroke="#fff" stroke-width="1.5" opacity=".7"/></g>`);
+}
+
+const ART = { kind, habits, gtd, atomic, routine, sun };
 
 // photoHtml: the page's own picture, for pages sorted in from the Inbox.
 export function pageArt(page, photoHtml = '') {

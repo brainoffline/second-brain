@@ -13,6 +13,43 @@ function inline(text) {
     .replace(/(^|[^*])\*(?!\s)(.+?)(?<!\s)\*(?!\*)/g, '$1<em>$2</em>');
 }
 
+// A routine page: each "## Heading" becomes a scene (sunrise, desk, sunset…)
+// with its bullets as big steps, joined top to bottom like a path.
+const SCENES = [
+  { test: /morning|wake|breakfast|home first|before work/i, kind: 'dawn', icon: '🌅' },
+  { test: /finish|end|leav|home|evening|close/i, kind: 'dusk', icon: '🌇' },
+  { test: /work|arriv|office|desk|start/i, kind: 'desk', icon: '💻' },
+];
+const sceneFor = (title, i) => SCENES.find((s) => s.test.test(title)) ?? [SCENES[0], SCENES[2], SCENES[1]][i % 3];
+
+export function routineSections(source) {
+  const sections = [];
+  for (const raw of String(source ?? '').split(/\r?\n/)) {
+    const line = raw.trim();
+    let m;
+    if ((m = line.match(/^#{1,3}\s+(.*)$/))) sections.push({ title: m[1], steps: [] });
+    else if ((m = line.match(/^(?:[-*]|\d+[.)])\s+(.*)$/)) && sections.length) sections.at(-1).steps.push(m[1]);
+  }
+  return sections;
+}
+
+export function renderRoutine(source) {
+  const sections = routineSections(source);
+  if (!sections.length) return renderPage(source);
+  return `<ol class="routine">${sections.map((s, i) => {
+    const scene = sceneFor(s.title, i);
+    return `<li class="routine-stage routine-${scene.kind}">
+      <div class="routine-head"><span class="routine-icon" aria-hidden="true">${scene.icon}</span><h2>${inline(s.title)}</h2></div>
+      <ol class="routine-steps">${s.steps.map((t) => {
+        const em = t.match(/^(\p{Extended_Pictographic}\uFE0F?)\s*(.*)$/u);
+        return em
+          ? `<li><span class="routine-emoji" aria-hidden="true">${em[1]}</span><span>${inline(em[2])}</span></li>`
+          : `<li><span class="routine-emoji routine-num" aria-hidden="true"></span><span>${inline(t)}</span></li>`;
+      }).join('')}</ol>
+    </li>`;
+  }).join('')}</ol>`;
+}
+
 export function renderPage(source) {
   const out = [];
   let list = null; // 'ul' | 'ol'

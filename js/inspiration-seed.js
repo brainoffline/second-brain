@@ -119,6 +119,30 @@ Every action is a vote for the kind of person I am becoming. Instead of "I want 
 
 > When in doubt, choose kind.`,
   },
+  {
+    id: 'inspiration-my-day',
+    title: 'My work day',
+    card: 'routine', // drawn as a picture: one scene per ## section
+    body: `## Morning
+- 💧 Glass of water, then breakfast
+- 📱 Glance at Today in Second Brain
+- 🎒 Pack: laptop, charger, badge, keys, lunch
+- 🚪 Leave on time
+
+## Getting into work
+- ☕ Drink, sit down, breathe
+- 🎯 Pick the one thing that matters most today
+- 📅 Check the calendar for meetings
+- 📬 Email and Teams: 15 minutes, then close them
+- ▶️ Start the one thing
+
+## Finishing work
+- ✅ Tick off what's done, log a win
+- 📝 Write tomorrow's first task
+- 🧹 Clear the desk, close the tabs
+- 🔒 Lock the screen, pack the bag
+- 🏦 Bank my day on the way home`,
+  },
 ];
 
 export function seedPages(existing, now, makePage) {

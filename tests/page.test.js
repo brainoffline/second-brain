@@ -39,10 +39,10 @@ test('seed pages are added once, with an old timestamp any edit beats', () => {
 test('seed pages keep their order, and a device that has the first gets the new one', () => {
   const now = new Date('2026-12-05T10:00:00Z');
   const all = seedPages([], now, newPage);
-  assert.deepEqual(all.map((p) => p.id), ['inspiration-7-habits', 'inspiration-gtd', 'inspiration-atomic-habits', 'inspiration-be-kind']);
+  assert.deepEqual(all.map((p) => p.id), ['inspiration-7-habits', 'inspiration-gtd', 'inspiration-atomic-habits', 'inspiration-be-kind', 'inspiration-my-day']);
   assert.ok(all[0].createdAt < all[1].createdAt && all[1].createdAt < all[2].createdAt);
   const later = seedPages([all[0]], now, newPage);
-  assert.deepEqual(later.map((p) => p.id), ['inspiration-gtd', 'inspiration-atomic-habits', 'inspiration-be-kind']);
+  assert.deepEqual(later.map((p) => p.id), ['inspiration-gtd', 'inspiration-atomic-habits', 'inspiration-be-kind', 'inspiration-my-day']);
   assert.equal(later[0].createdAt, all[1].createdAt);
 });
 

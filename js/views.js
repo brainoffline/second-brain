@@ -3,7 +3,7 @@
 
 import { localDay, inspirationPages } from './model.js';
 import { inboxIdeas, ideaKindLabel } from './ideas.js';
-import { renderPage } from './page.js';
+import { renderPage, renderRoutine } from './page.js';
 import { pageArt, artFor } from './page-art.js';
 
 export const esc = (value) =>
@@ -295,7 +295,7 @@ export function pageSheet(page, items) {
       })()}
       <h1 class="sr-only">${esc(page.text) || 'Untitled page'}</h1>
       ${artFor(page) === 'photo' ? '' : mediaHtml(page)}
-      ${renderPage(page.body)}
+      ${artFor(page) === 'routine' ? renderRoutine(page.body) : renderPage(page.body)}
     </article>
     <div class="page-nav">
       <button class="btn" data-action="page-open" data-id="${esc(prev?.id ?? '')}" ${prev ? '' : 'disabled'} aria-label="Previous page">‹</button>

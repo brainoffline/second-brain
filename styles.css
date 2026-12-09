@@ -2153,3 +2153,34 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 .me-tool { justify-content: center; padding: 0 8px; min-width: 0; }
 .me-filters { margin-top: 8px; }
 .projects-strip h2 { margin-top: 16px; }
+
+/* ---------- My work day: routine picture ---------- */
+.art-routine .art-box { background-image: linear-gradient(135deg, #ffd8a8, #a5d8ff, #d0bfff, #ffc9c9); }
+.a-travel { offset-rotate: 0deg; animation: a-travel 14s ease-in-out infinite; }
+@keyframes a-travel { 0% { offset-distance: 0%; opacity: 0; } 6% { opacity: 1; } 94% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+
+.routine { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 22px; position: relative; }
+.routine-stage { position: relative; border-radius: 22px; padding: 14px 14px 16px; color: #2b2340; }
+.routine-stage + .routine-stage::before {
+  content: ''; position: absolute; left: 50%; top: -22px; width: 4px; height: 22px; margin-left: -2px;
+  background: repeating-linear-gradient(to bottom, var(--muted) 0 4px, transparent 4px 8px); opacity: .5;
+}
+.routine-dawn { background: linear-gradient(160deg, #fff3bf, #ffd8a8); }
+.routine-desk { background: linear-gradient(160deg, #e7f5ff, #bac8ff); }
+.routine-dusk { background: linear-gradient(160deg, #ffdeeb, #d0bfff); }
+.routine-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.routine-head h2 { margin: 0; font-size: 22px; font-weight: 800; }
+.routine-icon { font-size: 40px; line-height: 1; filter: drop-shadow(0 2px 0 rgba(255,255,255,.6)); }
+.routine-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; counter-reset: step; }
+.routine-steps li {
+  counter-increment: step; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 12px;
+  border-radius: 14px; background: rgba(255, 255, 255, .75); font-size: 17px; font-weight: 600; line-height: 1.25;
+}
+.routine-emoji { flex: none; width: 36px; text-align: center; font-size: 26px; }
+.routine-num::before { content: counter(step); font-size: 18px; font-weight: 800; }
+@media (prefers-reduced-motion: reduce) { .a-travel { animation: none; offset-distance: 50%; } }
+.page .routine, .page .routine-steps { padding-left: 0; margin-left: 0; }
+.page .routine > li, .page .routine-steps > li { margin: 0; }
+.page .routine-steps > li { padding: 6px 12px; }
+.page .routine-head h2 { border: 0; padding: 0; }
+.page .routine-head h2::after { display: none; }
