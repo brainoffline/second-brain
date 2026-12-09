@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   TIMEFRAMES, TIMEFRAME_LABEL, guessUrgent, newTask, timeframeFromReminder, runsOutAt, isExpired,
   setTimeframe, setUrgent, setImportant, editTask, completeTask, dropTask, openTasks, todayTasks,
-  tasksByTimeframe, expiredTasks, answerStillWant, pickOne, taskSourceIdea,
+  tasksByTimeframe, expiredTasks, answerStillWant, taskSourceIdea, carriedOver, carriedLabel,
 } from '../js/tasks.js';
 import { newIdea, binIdea } from '../js/ideas.js';
 import { waitOnExternal } from '../js/waiting.js';
@@ -148,16 +148,6 @@ test('tasksByTimeframe groups, excludes waiting, filters context and project', (
   assert.deepEqual(tasksByTimeframe(items, now, { projectId: 'p' }).week, []);
 });
 
-test('pick one only picks from today', () => {
-  const now = at(2026, 1, 5);
-  const a = mk('today', now, {}, 'a');
-  const b = mk('week', now, {}, 'b');
-  assert.equal(pickOne([a, b], now, () => 0.99).id, 'a');
-  assert.equal(pickOne([b], now), null);
-  const many = [mk('today', now, {}, 'x'), mk('today', now, {}, 'y')];
-  assert.equal(pickOne(many, now, () => 0.6).id, 'y');
-});
-
 test('expired tasks: ran out or reminder passed, not waiting, until answered', () => {
   const t0 = at(2026, 1, 5);
   const now = at(2026, 1, 7);
@@ -198,48 +188,24 @@ test('a task survives its idea being binned', () => {
   assert.equal(todayTasks([binned, t], now).length, 1);
 });
 
-test('waiting tasks leave today and the doable lists', () => {
-  const now = at(2026, 1, 5);
-  const t = mk('today', now);
-  const w = waitOnExternal(t, 'reply', now);
-  assert.equal(todayTasks([w], now).length, 0);
-  assert.equal(tasksByTimeframe([w], now).today.length, 0);
-  assert.equal(expiredTasks([w], at(2026, 1, 20)).length, 0);
-  assert.equal(pickOne([w], now), null);
-});
-
-test('pick one avoids the task already showing when there is another', () => {
-  const now = at(2026, 1, 5);
-  const x = mk('today', now, {}, 'x');
-  const y = mk('today', now, {}, 'y');
-  for (const r of [0, 0.5, 0.99]) assert.equal(pickOne([x, y], now, () => r, 'x').id, 'y');
-  assert.equal(pickOne([x], now, () => 0, 'x').id, 'x', 'the only task can still be picked');
-});
-
-test('pickOne on a low day picks among 🌱 tasks', () => {
-  const now = at(2026, 12, 8);
-  const a = mk('today', now, {}, 'a');
-  const g = mk('today', now, { lowDay: true }, 'g');
-  for (const r of [0, 0.5, 0.99]) assert.equal(pickOne([a, g], now, () => r, null, { lowDay: true }).id, 'g');
-  assert.equal(pickOne([a, g], now, () => 0, null).id, 'a', 'not a low day: unchanged');
-});
-
-test('low day: the showing 🌱 task is skipped for another', () => {
-  const now = at(2026, 12, 8);
-  const a = mk('today', now, {}, 'a');
-  const g = mk('today', now, { lowDay: true }, 'g');
-  assert.equal(pickOne([a, g], now, () => 0, 'g', { lowDay: true }).id, 'a');
-});
-
-test('low day with no 🌱 tasks picks from all', () => {
-  const now = at(2026, 12, 8);
-  assert.equal(pickOne([mk('today', now, {}, 'a')], now, () => 0, null, { lowDay: true }).id, 'a');
-});
-
 test('lowDay is editable and only stored when set', () => {
   const now = at(2026, 12, 8);
   const t = mk('today', now);
   assert.equal('lowDay' in t, false);
   assert.equal(editTask(t, { lowDay: true }, now).lowDay, true);
   assert.equal(mk('week', now, { lowDay: true }, 'u').lowDay, true);
+});
+
+test('carriedOver: a today task from an earlier day, or a missed reminder; carriedLabel says which', () => {
+  const now = new Date(2026, 11, 9, 10);
+  const yesterday = newTask({ text: 'a', timeframe: 'today' }, new Date(2026, 11, 8, 9), 'a');
+  const fresh = newTask({ text: 'b', timeframe: 'today' }, now, 'b');
+  const older = newTask({ text: 'c', timeframe: 'today' }, new Date(2026, 11, 7, 9), 'c');
+  const missed = { ...newTask({ text: 'd', timeframe: 'week' }, now, 'd'), remindAt: new Date(2026, 11, 9, 8).toISOString() };
+  assert.equal(carriedOver(yesterday, now), true);
+  assert.equal(carriedOver(fresh, now), false);
+  assert.equal(carriedLabel(yesterday, now), 'from yesterday');
+  assert.equal(carriedLabel(older, now), 'from Mon');
+  assert.equal(carriedOver(missed, now), true);
+  assert.equal(carriedLabel(missed, now), 'reminder missed');
 });

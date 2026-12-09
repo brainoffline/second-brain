@@ -1,9 +1,8 @@
-// Task screens: Today, Tasks, their one-at-a-time question cards, the pick
-// sheet, the task sheet and the contexts editor.
+// Task screens: Today, Tasks, their one-at-a-time question cards, the task sheet and the contexts editor.
 // Pure: state in, markup out. Events are wired in main.js through data-action.
 
 import { esc, ICONS, mediaHtml, itemTitle, whenLabel, reminderPicker, ideaText, LOADING_NOTE } from '../views.js';
-import { todayTasks, tasksByTimeframe, expiredTasks, openTasks, taskSourceIdea, TIMEFRAMES, TIMEFRAME_LABEL } from '../tasks.js';
+import { todayTasks, tasksByTimeframe, expiredTasks, openTasks, taskSourceIdea, carriedOver, carriedLabel, TIMEFRAMES, TIMEFRAME_LABEL } from '../tasks.js';
 import { followUpsDue, waitingLabel, isWaiting } from '../waiting.js';
 import { letGoNudges, quadrantOf, gridItems, QUADRANTS } from '../grid.js';
 import { contextById } from '../contexts.js';
@@ -65,14 +64,14 @@ export function letGoCard(item) {
   </section>`;
 }
 
-// One card at a time: still-want (oldest first), then follow-up, then let-go
-// (letGo: false on Tasks — that nudge belongs to Today and the Grid).
-function nextCard(items, now, { letGo = true } = {}) {
-  const stale = [...expiredTasks(items, now)].sort(byTimeframeSetAt)[0];
+// One card at a time: still-want (oldest first), then follow-up, then let-go.
+// skip: ids already asked about in place (carried-over rows on the list).
+function nextCard(items, now, { skip = new Set() } = {}) {
+  const stale = [...expiredTasks(items, now)].filter((t) => !skip.has(t.id)).sort(byTimeframeSetAt)[0];
   if (stale) return stillWantCard(stale, now, { hasBank: hasBank(items) || hasBiggest(items), system: items.find((i) => i.id === stale.checkSystemId) });
   const waiting = followUpsDue(items, now)[0];
   if (waiting) return followUpCard(waiting, items, now);
-  const nudge = letGo && letGoNudges(items, now)[0];
+  const nudge = letGoNudges(items, now)[0];
   return nudge ? letGoCard(nudge) : '';
 }
 
@@ -90,7 +89,18 @@ function mediaMark(task) {
   return mark ? `<span class="when" role="img" aria-label="Has ${mark[1]}">${ICONS[mark[0]]}</span>` : '';
 }
 
+// A carried-over row says so and asks in place: Keep (same timeframe) or Later…
+function carryHtml(task, now) {
+  const keep = task.timeframe === 'today' ? 'Keep today' : `Keep ${TIMEFRAME_LABEL[task.timeframe].toLowerCase()}`;
+  return `<div class="carry">
+      <span class="carry-tag">${esc(carriedLabel(task, now))}</span>
+      <button type="button" class="carry-btn strong" data-action="still-want" data-choice="${esc(task.timeframe)}" data-id="${esc(task.id)}">${esc(keep)}</button>
+      <button type="button" class="carry-btn" data-action="carry-later" data-id="${esc(task.id)}">Later…</button>
+    </div>`;
+}
+
 export function taskRow(task, items, now, contexts) {
+  const carried = carriedOver(task, now);
   const meta = [
     contextEmojis(task, contexts),
     mediaMark(task),
@@ -99,22 +109,39 @@ export function taskRow(task, items, now, contexts) {
     task.lowDay ? '<span class="when" role="img" aria-label="Good on a low day">🌱</span>' : '',
   ].join('');
   return `
-  <li class="row task" data-id="${esc(task.id)}">
+  <li class="row task${carried ? ' carried' : ''}" data-id="${esc(task.id)}">
     <button class="circle" data-action="task-done" data-id="${esc(task.id)}" aria-label="Mark done"></button>
     <button class="row-main" data-action="task-open" data-id="${esc(task.id)}">
       <span class="row-title">${itemTitle(task)}</span>
       ${task.firstStep ? `<span class="row-sub">First: ${esc(task.firstStep)}</span>` : ''}
       <span class="row-meta">${meta}</span>
     </button>
+    ${carried ? carryHtml(task, now) : ''}
   </li>`;
 }
 
 export const TODAY_SHOWN = 3;
 
-// Today: the question card (if any), then today's tasks, three at a time unless
-// showAll. `strip` (the "Me today" strip) goes between the two.
-// opts: { context, contexts, loading, showAll, strip }.
-export function today(items, now, { context = null, contexts = [], loading = false, showAll = false, strip = '' } = {}) {
+// What was finished today, folded: each row opens its done sheet ("Not done after all").
+export function doneToday(items, now, extracted = null) {
+  const wins = winsOn(items, dayKey(now));
+  if (!wins.length) return '';
+  const title = (w) => (w.kind === 'idea' ? esc(ideaText(w.item, extracted?.get(w.item.id))) || itemTitle(w.item) : itemTitle(w.item));
+  return `
+  <details class="done-today">
+    <summary><span>✓ Done today · ${wins.length}</span><span class="done-chev" aria-hidden="true">›</span></summary>
+    <ul class="list">${wins.map((w) => `
+      <li class="row win"><span class="win-mark" aria-hidden="true">✓</span>
+        <button class="row-main" data-action="win-open" data-id="${esc(w.item.id)}"><span class="row-title done-title">${title(w)}</span>
+        <span class="row-meta"><time class="when" datetime="${esc(w.at)}">${esc(timeOf(w.at))}</time></span></button></li>`).join('')}</ul>
+  </details>`;
+}
+
+// Today: today's tasks first, three at a time unless showAll (carried-over ones
+// ask Keep / Later in place), then what's done today, the "Me today" strip
+// (`strip`) and any other question card. With nothing planned, the card leads.
+// opts: { context, contexts, loading, showAll, strip, extracted }.
+export function today(items, now, { context = null, contexts = [], loading = false, showAll = false, strip = '', extracted = null } = {}) {
   const list = todayTasks(items, now, { context });
   const shown = showAll ? list : list.slice(0, TODAY_SHOWN);
   const hidden = list.length - shown.length;
@@ -124,10 +151,9 @@ export function today(items, now, { context = null, contexts = [], loading = fal
   const empty = loading ? LOADING_NOTE
     : `<div class="empty today-empty"><b>Nothing planned for today.</b> That’s allowed.
         <button type="button" class="link" data-action="nav" data-view="tasks">Look at your tasks</button></div>`;
-  return `
-  ${nextCard(items, now)}
-  ${strip}
-  <section><h2>Today</h2>${list.length ? `<ul class="list">${shown.map((t) => taskRow(t, items, now, contexts)).join('')}</ul>${more}` : empty}</section>`;
+  const card = nextCard(items, now, { skip: new Set(list.map((t) => t.id)) });
+  const tasksHtml = `<section><h2>Today</h2>${list.length ? `<ul class="list">${shown.map((t) => taskRow(t, items, now, contexts)).join('')}</ul>${more}` : empty}${doneToday(items, now, extracted)}</section>`;
+  return list.length ? `${tasksHtml}${strip}${card}` : `${card}${tasksHtml}${strip}`;
 }
 
 // ---------- wins ----------
@@ -184,54 +210,28 @@ export function doneTaskSheet(task, { existing } = {}) {
   </div>`;
 }
 
-// lowDay: today's "Low day?" answer; the chip flips it and picks again.
-export function pickSheet(task, { hasBank = false, lowDay = false } = {}) {
-  return `
-  <div class="sheet-body pick-body">
-    <div class="card-label">Only this one</div>
-    <div class="pick-title">${itemTitle(task)}</div>
-    ${task.firstStep ? `<div class="pick-step">Start with: ${esc(task.firstStep)}</div>` : ''}
-    ${mediaHtml(task)}
-    ${rereadLink({ hasAny: hasBank })}
-    <div class="chips"><button type="button" class="chip${lowDay ? ' on' : ''}" data-action="pick-lowday" data-id="${esc(task.id)}" aria-pressed="${lowDay}">🌱 Low day</button></div>
-    <div class="actions">
-      <button class="btn btn-strong" data-action="task-done" data-id="${esc(task.id)}" data-close>Done</button>
-      <button class="btn" data-action="pick" data-not="${esc(task.id)}">Another one</button>
-      <button class="btn btn-quiet" data-action="close">Not now</button>
-    </div>
-  </div>`;
-}
-
-// Asked on the first "Pick one for me" of the day.
-export const lowDayAsk = () => `
-  <div class="sheet-body lowday-ask">
-    <h2 class="ck-title">Low day?</h2>
-    <div class="actions">
-      <button type="button" class="btn btn-strong" data-action="lowday-answer" data-low="yes">Yes, go easy</button>
-      <button type="button" class="btn" data-action="lowday-answer" data-low="no">No</button>
-    </div>
-  </div>`;
-
 // ---------- Tasks tab ----------
 
-// action: the data-action of each chip ('tasks-context' or 'ideas-context').
-export function contextFilter(context, contexts, action = 'tasks-context') {
+// One scrolling row: All, each context (the chosen one also shows its name),
+// then ✎ to edit them (edit: false leaves it out) and any `end` controls.
+// action: the data-action of each chip ('tasks-context', 'ideas-context' or 'search-context').
+export function contextFilter(context, contexts, action = 'tasks-context', { edit = true, end = '' } = {}) {
   const chip = (id, label, inner) => {
     const on = (context ?? '') === id;
     return `<button type="button" class="chip ctx-only${on ? ' on' : ''}" data-action="${action}" data-context="${esc(id)}" aria-pressed="${on}" aria-label="${esc(label)}">${inner}</button>`;
   };
   return `
-  <div class="tasks-filter">
-    <div class="chips ctx-filter" role="group" aria-label="Context">
-      ${chip('', 'All', 'All')}${contexts.map((c) => chip(c.id, c.name, esc(c.emoji))).join('')}
-    </div>
-    <button type="button" class="link" data-action="contexts-edit">Edit contexts</button>
+  <div class="tasks-filter chips-row" role="group" aria-label="Context">
+    ${chip('', 'All', 'All')}${contexts.map((c) => chip(c.id, c.name, (context ?? '') === c.id ? `${esc(c.emoji)} ${esc(c.name)}` : esc(c.emoji))).join('')}
+    ${edit ? '<button type="button" class="chip ctx-edit" data-action="contexts-edit" aria-label="Edit contexts">✎</button>' : ''}
+    ${end}
   </div>`;
 }
 
+// List / Grid as one icon button: it shows (and switches to) the other one.
 function modeSwitch(mode) {
-  const seg = (id, label) => `<button type="button" class="seg-btn${mode === id ? ' on' : ''}" data-action="tasks-mode" data-mode="${id}" aria-pressed="${mode === id}">${label}</button>`;
-  return `<div class="seg" role="group" aria-label="Show as">${seg('list', 'List')}${seg('grid', 'Grid')}</div>`;
+  const next = mode === 'grid' ? 'list' : 'grid';
+  return `<button type="button" class="chip mode-toggle" data-action="tasks-mode" data-mode="${next}" aria-label="Show as ${next}">${next === 'grid' ? '▦ Grid' : '☰ List'}</button>`;
 }
 
 function group(label, list, items, now, contexts) {
@@ -299,18 +299,16 @@ export function gridPicker(item) {
 
 // opts: { context, contexts, mode: 'list' | 'grid', extracted, projectsHtml } — projectsHtml is the strip from views/projects.js.
 export function tasksScreen(items, now, { context = null, contexts = [], mode = 'list', extracted = null, projectsHtml = '', loading = false } = {}) {
-  const top = `
-  <div class="projects-strip" data-slot="projects">${projectsHtml}</div>
-  ${contextFilter(context, contexts)}
-  ${modeSwitch(mode)}`;
-  if (mode === 'grid') return `${top}${gridScreen(items, now, { context, extracted })}`;
+  const top = contextFilter(context, contexts, 'tasks-context', { end: modeSwitch(mode) });
+  const projects = `<section class="projects-strip" data-slot="projects"><h2>Projects</h2>${projectsHtml}</section>`;
+  if (mode === 'grid') return `${top}${gridScreen(items, now, { context, extracted })}${projects}`;
   const waiting = openTasks(items).filter((t) => isWaiting(t, items) && (!context || (t.contexts ?? []).includes(context)));
   const groups = tasksByTimeframe(items, now, { context });
   const body = [
     group('Waiting', waiting, items, now, contexts),
     ...TIMEFRAMES.map((tf) => group(TIMEFRAME_LABEL[tf], groups[tf], items, now, contexts)),
   ].join('');
-  return `${top}${nextCard(items, now, { letGo: false })}${body || (loading ? LOADING_NOTE : `<p class="empty">No open tasks${context ? ' here' : ''}.</p>`)}`;
+  return `${top}${body || (loading ? LOADING_NOTE : `<p class="empty">No open tasks${context ? ' here' : ''}.</p>`)}${projects}`;
 }
 
 // ---------- task sheet ----------

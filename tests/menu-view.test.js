@@ -146,8 +146,9 @@ test('rereadSheet puts biggest wins first and keeps More for bank entries', () =
 test('stillWantCard shows the reread line with only Biggest wins', () => {
   const stale = newTask({ text: 'ring the dentist', timeframe: 'today' }, new Date(2026, 10, 1, 10), 'st');
   const ctxv = { contexts: DEFAULT_CONTEXTS };
-  assert.match(today([stale, win({ text: 'Got the job', biggest: true })], now, ctxv), /Still want this\?[\s\S]*bank-reread/);
-  assert.doesNotMatch(today([stale, win({ text: 'small' })], now, ctxv), /bank-reread/);
+  void ctxv;
+  assert.match(stillWantCard(stale, now, { hasBank: true }), /Still want this\?[\s\S]*bank-reread/);
+  assert.doesNotMatch(stillWantCard(stale, now, { hasBank: false }), /bank-reread/);
 });
 
 test('menuScreen has a back arrow', () => {

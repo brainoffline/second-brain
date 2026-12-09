@@ -4,6 +4,8 @@
 //   - bullet    1. numbered   > quote   ---  (a line)
 //   **bold**    *italic*      a blank line starts a new paragraph
 
+import { stageArt, stepArt } from './page-art.js';
+
 const esc = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -11,6 +13,47 @@ function inline(text) {
   return esc(text)
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*(?!\s)(.+?)(?<!\s)\*(?!\*)/g, '$1<em>$2</em>');
+}
+
+// A routine page: each "## Heading" becomes a stage with its own picture
+// (morning, work, finishing), and each bullet a picture card: a cartoon for
+// the emoji it starts with, the words small underneath.
+const SCENES = [
+  { test: /morning|wake|breakfast|before work/i, kind: 'dawn' },
+  { test: /finish|end|leav|home|evening|close/i, kind: 'dusk' },
+  { test: /work|arriv|office|desk|start/i, kind: 'desk' },
+];
+const sceneFor = (title, i) => SCENES.find((s) => s.test.test(title)) ?? [SCENES[0], SCENES[2], SCENES[1]][i % 3];
+const DONT = /^(📵|🚫|⛔|❌)/u;
+
+export function routineSections(source) {
+  const sections = [];
+  for (const raw of String(source ?? '').split(/\r?\n/)) {
+    const line = raw.trim();
+    let m;
+    if ((m = line.match(/^#{1,3}\s+(.*)$/))) sections.push({ title: m[1], steps: [] });
+    else if ((m = line.match(/^(?:[-*]|\d+[.)])\s+(.*)$/)) && sections.length) sections.at(-1).steps.push(m[1]);
+  }
+  return sections;
+}
+
+export function renderRoutine(source) {
+  const sections = routineSections(source);
+  if (!sections.length) return renderPage(source);
+  let n = 0;
+  return `<ol class="routine">${sections.map((s, i) => {
+    const scene = sceneFor(s.title, i);
+    return `<li class="routine-stage routine-${scene.kind} routine-world">
+      <div class="routine-scene" aria-hidden="true">${stageArt(scene.kind)}</div><div class="routine-head"><h2>${inline(s.title)}</h2></div>
+      <ol class="routine-steps">${s.steps.map((t) => {
+        const k = n++;
+        const em = t.match(/^(\p{Extended_Pictographic}\uFE0F?)\s*(.*)$/u);
+        const cls = `routine-step c${k % 6}${DONT.test(t) ? ' dont' : ''}`;
+        const pic = em ? stepArt(em[1]) || `<span class="routine-emoji">${em[1]}</span>` : '<span class="routine-emoji routine-num"></span>';
+        return `<li class="${cls}"><span class="routine-pic" aria-hidden="true">${pic}</span><span class="routine-text">${inline(em ? em[2] : t)}</span></li>`;
+      }).join('')}</ol>
+    </li>`;
+  }).join('')}</ol>`;
 }
 
 export function renderPage(source) {

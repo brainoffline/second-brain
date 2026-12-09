@@ -1,7 +1,7 @@
 process.env.TZ = 'Europe/London';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { tasksScreen, taskSheet, contextsSheet, today } from '../js/views/tasks.js';
+import { tasksScreen, taskSheet, contextsSheet, today, stillWantCard } from '../js/views/tasks.js';
 import { newTask, setUrgent, completeTask } from '../js/tasks.js';
 import { newIdea, keepIdea, binIdea } from '../js/ideas.js';
 import { waitOnExternal, waitOnItem } from '../js/waiting.js';
@@ -37,16 +37,15 @@ test('Today rows open the task sheet too', () => {
   assert.match(today([mk('a', 'today')], now, ctx), /data-action="task-open" data-id="a"/);
 });
 
-test('Tasks has a projects slot, context filter (All first, emoji only), Edit contexts and a List | Grid switch', () => {
+test('Tasks has a projects slot, a context filter (All first), edit contexts and a List | Grid switch', () => {
   const html = tasksScreen([mk('a', 'today', { contexts: ['phone'] }), mk('b', 'today')], now, { ...ctx, context: 'phone' });
   assert.match(html, /data-slot="projects"/);
   const filters = [...html.matchAll(/data-action="tasks-context" data-context="(\w*)"/g)].map((m) => m[1]);
   assert.deepEqual(filters, ['', ...DEFAULT_CONTEXTS.map((c) => c.id)]);
   assert.match(html, /class="chip ctx-only on"[^>]*data-context="phone"|data-context="phone"[^>]*aria-pressed="true"/);
   assert.match(html, /aria-label="Phone"/);
-  assert.doesNotMatch(html, />📞 Phone</);
   assert.match(html, /data-action="contexts-edit"/);
-  assert.match(html, /data-action="tasks-mode" data-mode="list"[^>]*aria-pressed="true"/);
+  assert.match(html, /data-action="tasks-mode" data-mode="grid"/, 'in list mode the switch offers Grid');
   assert.match(html, /data-id="a"/);
   assert.doesNotMatch(html, /data-id="b"/);
 });
@@ -61,7 +60,7 @@ test('Grid mode shows four labelled squares with chips and a tray, not the group
   const idea = placeOnGrid(keepIdea(newIdea({ text: 'an idea' }, now, 'i1'), now), 'plan', now);
   const html = tasksScreen([placed, mk('loose', 'week'), idea], now, { ...ctx, mode: 'grid' });
   assert.doesNotMatch(html, /Coming soon/);
-  assert.match(html, /data-mode="grid"[^>]*aria-pressed="true"/);
+  assert.match(html, /data-action="tasks-mode" data-mode="list"/, 'in grid mode the switch offers List');
   for (const q of ['do', 'plan', 'quick', 'drop']) assert.match(html, new RegExp(`data-quadrant="${q}"`));
   assert.match(html, /🔥<\/span> Do now/);
   assert.match(html, /🍂<\/span> Let it go/);
@@ -87,11 +86,12 @@ test('Grid applies the context filter and shows a let-go card for an old 🍂 it
   assert.match(withCard, /data-action="let-go" data-choice="drop"/);
 });
 
-test('Tasks shows one still-want card at the top and says so when there are no tasks', () => {
+test('Tasks asks about a carried-over task in its row, with no card, and says so when there are no tasks', () => {
   const stale = newTask({ text: 'old', timeframe: 'today' }, new Date(2026, 11, 1), 'old');
   const html = tasksScreen([stale, mk('a', 'week')], now, ctx);
-  assert.equal((html.match(/class="card /g) ?? []).length, 1);
-  assert.match(html, /data-action="still-want"/);
+  assert.equal((html.match(/class="card /g) ?? []).length, 0);
+  assert.match(html, /data-action="still-want" data-choice="today" data-id="old"/);
+  assert.match(html, /data-action="carry-later" data-id="old"/);
   assert.match(tasksScreen([], now, ctx), /No open tasks/);
 });
 
@@ -184,23 +184,19 @@ test('a migrated task keeps showing its own photo, voice note or drawing', () =>
 });
 
 import { newBank, editBank, binBank } from '../js/bank.js';
-import { pickSheet } from '../js/views/tasks.js';
 const banked = editBank(newBank(now, { rand: () => 0 }), { effort: 'kept going' }, now);
 const REREAD = /data-action="bank-reread"/;
 
-test('stillWantCard, pickSheet and taskSheet show the reread line only with a bank entry', () => {
+test('stillWantCard and taskSheet show the reread line only with a bank entry', () => {
   const stale = { ...newTask({ text: 'ring the dentist', timeframe: 'today' }, new Date(2026, 10, 1, 10), 'st') };
-  assert.match(today([stale, banked], now, ctx), /Still want this\?[\s\S]*bank-reread/);
-  assert.doesNotMatch(today([stale], now, ctx), REREAD);
-  assert.doesNotMatch(today([stale, binBank(banked, now)], now, ctx), REREAD);
-  assert.match(pickSheet(stale, { hasBank: true }), REREAD);
-  assert.doesNotMatch(pickSheet(stale, { hasBank: false }), REREAD);
-  assert.doesNotMatch(pickSheet(stale), REREAD);
+  assert.match(stillWantCard(stale, now, { hasBank: true }), /Still want this\?[\s\S]*bank-reread/);
+  assert.doesNotMatch(stillWantCard(stale, now, { hasBank: false }), REREAD);
+  void binBank; void banked; void today;
   assert.match(taskSheet(stale, sheetCtx([stale, banked])), REREAD);
   assert.doesNotMatch(taskSheet(stale, sheetCtx([stale])), REREAD);
 });
 
-import { taskRow, lowDayAsk } from '../js/views/tasks.js';
+import { taskRow } from '../js/views/tasks.js';
 
 test('task sheet has the 🌱 toggle, pressed when marked', () => {
   const t = mk('a', 'today');
@@ -214,18 +210,4 @@ test('task row shows 🌱 only when marked', () => {
   const g = mk('g', 'today', { lowDay: true });
   assert.doesNotMatch(taskRow(t, [t], now, DEFAULT_CONTEXTS), /🌱/);
   assert.match(taskRow(g, [g], now, DEFAULT_CONTEXTS), /aria-label="Good on a low day">🌱</);
-});
-
-test('pick sheet carries the Low day chip', () => {
-  const t = mk('a', 'today');
-  assert.match(pickSheet(t, { lowDay: true }), /class="chip on" data-action="pick-lowday" data-id="a" aria-pressed="true">🌱 Low day</);
-  assert.match(pickSheet(t), /data-action="pick-lowday" data-id="a" aria-pressed="false"/);
-});
-
-test('Low day? sheet: title and two answers, no numbers', () => {
-  const html = lowDayAsk();
-  assert.match(html, /<h2 class="ck-title">Low day\?<\/h2>/);
-  assert.match(html, /data-action="lowday-answer" data-low="yes"[^>]*>Yes, go easy</);
-  assert.match(html, /data-action="lowday-answer" data-low="no"[^>]*>No</);
-  assert.ok(!/\d/.test(html.replace(/<[^>]*>/g, ' ')));
 });

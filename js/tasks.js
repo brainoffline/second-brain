@@ -108,14 +108,17 @@ export function answerStillWant(task, choice, now) {
   return task.remindAt && new Date(task.remindAt) < now ? { ...next, remindAt: null } : next;
 }
 
-// notId: the task already showing; skipped when there is another to pick.
-// lowDay: pick among 🌱 tasks when there are any, else from all.
-export function pickOne(items, now, rng = Math.random, notId = null, { lowDay = false } = {}) {
-  const today = todayTasks(items, now);
-  const all = today.length > 1 ? today.filter((t) => t.id !== notId) : today;
-  const easy = lowDay ? all.filter((t) => t.lowDay) : [];
-  const choices = easy.length ? easy : all;
-  return choices.length ? choices[Math.floor(rng() * choices.length)] : null;
+// A task whose timeframe ran out, or whose reminder passed. On lists it stays
+// in place with a short note and Keep / Later, instead of a separate card.
+export const carriedOver = (task, now) => isExpired(task, now) || Boolean(isOpen(task) && !task.waitingOn && task.remindAt && new Date(task.remindAt) < now);
+
+// The note on a carried-over row: "reminder missed", "from yesterday", "from Mon" or "This week ran out".
+export function carriedLabel(task, now) {
+  if (task.remindAt && new Date(task.remindAt) < now && !isExpired(task, now)) return 'reminder missed';
+  if (task.timeframe !== 'today') return `${TIMEFRAME_LABEL[task.timeframe]} ran out`;
+  const set = new Date(task.timeframeSetAt ?? task.createdAt);
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(set.getFullYear(), set.getMonth(), set.getDate())) / 86400000);
+  return days <= 1 ? 'from yesterday' : `from ${set.toLocaleDateString('en-GB', { weekday: 'short' })}`;
 }
 
 export function taskSourceIdea(task, items) {

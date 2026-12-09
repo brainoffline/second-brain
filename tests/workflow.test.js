@@ -53,7 +53,8 @@ test('topFeelings: most logged first, topped up from the defaults', () => {
 test('quick sheet: faces, feeling chips, diet icons, Save and All feelings', () => {
   const c = checkin.setOverall(checkin.newMood(at(2026, 12, 8), { rand }), 2, at(2026, 12, 8));
   const html = quickMoodSheet(c, { today: '2026-12-08', dietOptions: checkin.DEFAULT_DIET, quick: ['tired', 'joy'] });
-  assert.equal((html.match(/data-action="ck-overall"/g) ?? []).length, 5);
+  assert.equal((html.match(/class="ck-face-btn/g) ?? []).length, 5);
+  assert.match(html, /Saved · /, 'a face alone is saved, and says so');
   assert.match(html, /data-action="ck-overall" data-value="2" aria-pressed="true"/);
   assert.match(html, /data-action="ck-quick" data-feeling="tired"/);
   assert.match(html, /data-action="ck-quick" data-feeling="joy"/);
@@ -87,23 +88,23 @@ test('meToday: last mood, wins from done tasks and new wins, bank in the evening
   assert.equal(me.banked, false);
   assert.equal(me.evening, true);
   const strip = meStrip(me);
-  assert.match(strip, /🙂 Good · 2 today/);
   assert.match(strip, /🏆 2 wins/);
-  assert.match(strip, /data-action="bank-open">🏦 Bank your day/);
-  assert.match(strip, /data-action="compose-open">\+ Log/);
+  assert.doesNotMatch(strip, /me-later/, 'Bank is not muted in the evening');
 });
 
-test('meStrip: nothing yet asks, no bank chip in the daytime', () => {
+test('meStrip: Mood, Win and Bank always; Bank muted in the daytime', () => {
   const strip = meStrip(meToday([], at(2026, 12, 8, 10)));
-  assert.match(strip, /🧠 How are you\?/);
-  assert.match(strip, /data-kind="win">🏆 Log a win/);
-  assert.doesNotMatch(strip, /🏦/);
+  assert.match(strip, /data-action="checkin-open"/);
+  assert.match(strip, /data-kind="win"/);
+  assert.match(strip, /data-action="bank-open"/);
+  assert.match(strip, /me-later/);
 });
 
-test('Today puts the Me strip above the task list', () => {
+test('Today puts the task list first, then the Me strip; the card leads only when Today is empty', () => {
   const now = at(2026, 12, 8);
-  const html = today([newTask({ text: 'x', timeframe: 'today' }, now, 'x')], now, { strip: '<section class="me-strip"></section>' });
-  assert.ok(html.indexOf('me-strip') < html.indexOf('data-id="x"'));
+  const strip = '<section class="me-strip"></section>';
+  const html = today([newTask({ text: 'x', timeframe: 'today' }, now, 'x')], now, { strip });
+  assert.ok(html.indexOf('data-id="x"') < html.indexOf('me-strip'));
 });
 
 test('Today shows three tasks and a "more" link, all with showAll', () => {

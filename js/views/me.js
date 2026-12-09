@@ -8,21 +8,22 @@ import { fold, highlight } from '../search.js';
 
 const FILTER_LABEL = { all: 'All', mood: '🧠 Mood', wins: '🏆 Wins', bank: '🏦 Bank', setback: '🛑 Setbacks' };
 
-// me: from meToday(). Chips say what is already logged today; each one opens it.
+// me: from meToday(). Three equal chips, Mood, Wins and Bank, each saying what
+// is already logged today and opening it. Bank is muted until the evening.
 export function meStrip(me) {
   const mood = me.lastMood
-    ? `<button type="button" class="chip me-chip me-mood" data-action="checkin-open">${esc(moodLabel(me.lastMood))}${me.moods > 1 ? ` · ${me.moods} today` : ''}</button>`
-    : '<button type="button" class="chip me-chip me-mood-ask" data-action="checkin-open">🧠 How are you?</button>';
+    ? `<button type="button" class="chip me-chip me-mood" data-action="checkin-open">${esc(moodLabel(me.lastMood))}${me.moods > 1 ? ` · ${me.moods}` : ''}</button>`
+    : '<button type="button" class="chip me-chip me-mood-ask" data-action="checkin-open">🧠 Mood</button>';
   const wins = me.wins
     ? `<button type="button" class="chip me-chip me-wins" data-action="me-filter" data-filter="wins">🏆 ${me.wins} win${me.wins === 1 ? '' : 's'}</button>`
-    : '<button type="button" class="chip me-chip" data-action="compose-open" data-kind="win">🏆 Log a win</button>';
+    : '<button type="button" class="chip me-chip" data-action="compose-open" data-kind="win">🏆 Win</button>';
   const bankChip = me.banked
     ? '<button type="button" class="chip me-chip me-banked" data-action="bank-day">🏦 Banked ✓</button>'
-    : me.evening ? '<button type="button" class="chip me-chip me-bank-ask" data-action="bank-open">🏦 Bank your day</button>' : '';
+    : `<button type="button" class="chip me-chip me-bank-ask${me.evening ? '' : ' me-later'}" data-action="bank-open">🏦 Bank</button>`;
   return `
   <section class="me-strip" aria-label="Me today">
     <div class="me-strip-head"><h2>Me today</h2><button type="button" class="link" data-action="nav" data-view="me">See all ›</button></div>
-    <div class="chips">${mood}${wins}${bankChip}<button type="button" class="chip me-chip me-add" data-action="compose-open">+ Log</button></div>
+    <div class="me-chips3">${mood}${wins}${bankChip}</div>
   </section>`;
 }
 
@@ -33,6 +34,8 @@ const KIND = {
   bank: { mark: '🏦', action: 'bank-edit', label: 'Bank' },
   setback: { mark: '🛑', action: 'setback-open', label: 'Setback' },
 };
+
+const FILTER_ICON = '<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>';
 
 const clip = (s, n = 80) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
@@ -87,8 +90,9 @@ export function meTimeline(rows, { filter = 'all', today, titleOf = (i) => i.tex
   return `${list}${earlier && !want.length ? '<button type="button" class="btn me-earlier" data-action="me-earlier">Show earlier</button>' : ''}`;
 }
 
-// rows: from timeline(). opts: { filter, today, titleOf, transcriptOf, earlier, query, systemsHtml }.
-export function meScreen(rows, { filter = 'all', today, titleOf = (i) => i.text ?? '', transcriptOf = () => '', earlier = false, query = '', systemsHtml = '' } = {}) {
+// rows: from timeline(). opts: { filter, today, titleOf, transcriptOf, earlier, query, systemsHtml, filtersOpen }.
+// The kind filters hide behind the button beside search until opened (or in use).
+export function meScreen(rows, { filter = 'all', today, titleOf = (i) => i.text ?? '', transcriptOf = () => '', earlier = false, query = '', systemsHtml = '', filtersOpen = false } = {}) {
   const log = [
     ['checkin-open', '🧠', 'Mood', ''],
     ['compose-open', '🏆', 'Win', 'data-kind="win"'],
@@ -96,18 +100,21 @@ export function meScreen(rows, { filter = 'all', today, titleOf = (i) => i.text 
     ['stop-open', '🛑', 'Setback', ''],
   ].map(([action, mark, label, attrs]) => `<button type="button" class="me-log-btn" data-action="${action}" ${attrs}><span aria-hidden="true">${mark}</span>${label}</button>`).join('');
   const tools = [
-    ['checkin-patterns', '📈', 'Mood patterns'],
+    ['checkin-patterns', '📈', 'Patterns'],
     ['atlas-open', '💪', 'Strengths'],
-    ['menu-open', '🍽️', 'Winning Menu'],
+    ['menu-open', '🍽️', 'Menu'],
   ].map(([action, mark, label]) => `<button type="button" class="me-tool" data-action="${action}"><span aria-hidden="true">${mark}</span>${label}</button>`).join('');
+  const open = filtersOpen || filter !== 'all';
   const seg = ME_FILTERS.map((f) => `<button type="button" class="chip${f === filter ? ' on' : ''}" data-action="me-filter" data-filter="${f}" aria-pressed="${f === filter}">${FILTER_LABEL[f]}</button>`).join('');
   return `
   <section class="me">
-    <h1 class="me-h1">Me</h1>
     <div class="me-log" role="group" aria-label="Log">${log}</div>
     <div class="me-tools">${tools}</div>
-    <label class="search me-search">${ICONS.search}<input type="search" data-me-search value="${esc(query)}" placeholder="Search moods, wins, bank…" aria-label="Search Me, including what voice notes said" enterkeyhint="search" autocomplete="off" spellcheck="false"></label>
-    <div class="chips me-filters" role="group" aria-label="Show">${seg}</div>
+    <div class="me-find">
+      <label class="search me-search">${ICONS.search}<input type="search" data-me-search value="${esc(query)}" placeholder="Search moods, wins, bank…" aria-label="Search Me, including what voice notes said" enterkeyhint="search" autocomplete="off" spellcheck="false"></label>
+      <button type="button" class="me-filter-btn${filter !== 'all' ? ' on' : ''}" data-action="me-filters" aria-expanded="${open}" aria-label="Filter by kind">${FILTER_ICON}</button>
+    </div>
+    ${open ? `<div class="chips me-filters" role="group" aria-label="Show">${seg}</div>` : ''}
     <div class="me-timeline" id="me-timeline">${meTimeline(rows, { filter, today, titleOf, transcriptOf, earlier, query })}</div>
   </section>
   ${systemsHtml}`;

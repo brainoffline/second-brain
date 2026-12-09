@@ -24,7 +24,6 @@ import * as strengthsLib from './strengths.js';
 import * as strengthViews from './views/strengths.js';
 import { buildIndex, search } from './search.js';
 import * as tasks from './tasks.js';
-import { readLowDay, writeLowDay } from './lowday.js';
 import * as ideas from './ideas.js';
 import { resolveFollowUp, waitOnExternal, waitOnItem, stopWaiting, waitingLabel, releasedNow } from './waiting.js';
 import { answerLetGo, placeOnGrid, quadrantOf, QUADRANTS } from './grid.js';
@@ -49,7 +48,7 @@ const app = document.getElementById('app');
 const overlay = document.getElementById('overlay');
 const toastEl = document.getElementById('toast');
 
-const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', ideasShow: 'all', ideasContext: null, searchQuery: '', searchFilters: {}, searchMore: false, searchFrom: 'today', searchFocus: false, authProblem: false, googleNeeded: false, syncing: false, firstSyncDone: false, syncedOnce: false, patternWeeks: 8, patternsToEnd: false, winsDay: null, winsDayOn: null, todayAll: false, meFilter: 'all', meDays: meLib.ME_DAYS, meQuery: '', listsView: 'tasks', moreView: 'inspire' };
+const state = { view: 'today', context: null, tasksContext: null, tasksMode: 'list', ideasShow: 'all', ideasContext: null, searchQuery: '', searchFilters: {}, searchMore: false, searchFrom: 'today', searchFocus: false, authProblem: false, googleNeeded: false, syncing: false, firstSyncDone: false, syncedOnce: false, patternWeeks: 8, patternsToEnd: false, winsDay: null, winsDayOn: null, todayAll: false, meFilter: 'all', meDays: meLib.ME_DAYS, meQuery: '', meFiltersOpen: false, listsView: 'tasks', moreView: 'inspire' };
 const cache = createIdbCache('secondbrain-cache');
 let store;
 let msAuth = null;
@@ -63,11 +62,29 @@ const music = { path: [], listing: null, loading: false, error: null, cache: new
 
 // ---------- small UI helpers ----------
 
-function toast(text) {
+// undo: { label, run } adds a button; the toast then stays 5 s so there is time to tap it.
+function toast(text, undo = null) {
   toastEl.textContent = text;
+  toastEl.classList.toggle('has-undo', Boolean(undo));
+  if (undo) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'toast-undo';
+    btn.textContent = undo.label ?? 'Undo';
+    btn.addEventListener('click', () => { toastEl.classList.remove('show'); undo.run(); }, { once: true });
+    toastEl.append(' ', btn);
+  }
   toastEl.classList.add('show');
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => toastEl.classList.remove('show'), 2600);
+  toast.timer = setTimeout(() => toastEl.classList.remove('show'), undo ? 5000 : 2600);
+}
+
+// A ticked task says so, with Undo (which puts it back as it was).
+function doneToast(before) {
+  toast(`Done ✓ ${before.text ?? ''}`.trim(), {
+    label: 'Undo',
+    run: () => { const now = store.get(before.id); if (now?.state === 'done') saveTask({ ...before, updatedAt: new Date().toISOString() }, now); },
+  });
 }
 
 // A sheet's onDismiss runs only when the person dismisses it (backdrop or
@@ -316,9 +333,13 @@ function openAccounts() {
 
 // ---------- rendering ----------
 
+// Signed out, the person button carries a dot; a line shows only while
+// something is at risk: OneDrive turned the sign-in down, or entries exist that
+// only this device holds.
+const needsSignIn = () => Boolean(state.authProblem || (msAuth && !msAuth.isSignedIn()));
 function statusLine() {
-  if (state.authProblem) return `<button class="status-btn" data-action="ms-signin">Sign in to OneDrive again</button>`;
-  if (msAuth && !msAuth.isSignedIn()) return `<button class="status-btn" data-action="ms-signin">Sign in to OneDrive</button>`;
+  if (state.authProblem) return `Not backed up · <button class="status-btn" data-action="ms-signin">Sign in again</button>`;
+  if (msAuth && !msAuth.isSignedIn()) return items().length ? `Not backed up · <button class="status-btn" data-action="ms-signin">Sign in</button>` : '';
   const parts = [];
   if (!msAuth) parts.push('Saved on this device only');
   else if (store.pending()) parts.push('Saving to OneDrive when online');
@@ -406,6 +427,7 @@ function render() {
         query: state.searchQuery, filters: state.searchFilters, contexts: contextList(settings()),
         projects: all.filter((i) => i.kind === 'project' && i.status !== 'done'), moreOpen: state.searchMore,
         resultsHtml: searchResultsHtml(all),
+        counts: searching() ? searchCounts : null,
       }),
     }[state.view]();
     const typing = document.activeElement?.matches?.('[data-search-input], [data-me-search]') ? document.activeElement : null;
@@ -413,7 +435,7 @@ function render() {
     // The tab pill slides from the last tab; re-renders carry the slide on, not restart it.
     const nowMs = performance.now();
     navSlide = views.navSlide(navSlide, state.view, nowMs);
-    app.innerHTML = `${views.header(theme, now, statusLine(), { syncing: state.syncing })}${views.subNav(state.view, all)}<main>${view}</main>${views.bottomNav(state.view, all, { slide: navSlide, nowMs })}`;
+    app.innerHTML = `${views.header(theme, now, statusLine(), { syncing: state.syncing, signIn: needsSignIn() })}${views.subNav(state.view, all)}<main>${view}</main>${views.bottomNav(state.view, all, { slide: navSlide, nowMs, holdHint: !holdHintSeen() })}`;
     // The header animations restart with each re-draw; start them where they were.
     // On #app so the header and the loading line both inherit it.
     app.style.setProperty('--hero-t', `${(performance.now() / 1000).toFixed(2)}s`);
@@ -436,7 +458,7 @@ function render() {
 const meTranscript = (id) => store.extracted(id)?.transcript ?? '';
 const meRows = (all, now) => meLib.timeline(all, now, { filter: state.meFilter, days: state.meDays, query: state.meQuery, titleOf: winTitle, transcriptOf: meTranscript });
 const meOpts = (all, now) => ({
-  filter: state.meFilter, today: checkin.dayKey(now), titleOf: winTitle, transcriptOf: meTranscript, query: state.meQuery,
+  filter: state.meFilter, today: checkin.dayKey(now), titleOf: winTitle, transcriptOf: meTranscript, query: state.meQuery, filtersOpen: state.meFiltersOpen,
   earlier: meLib.hasEarlier(all, now, { filter: state.meFilter, days: state.meDays }),
 });
 
@@ -475,9 +497,14 @@ function scheduleIndex() {
 
 const searching = () => Boolean(state.searchQuery.trim()) || Object.values(state.searchFilters).some(Boolean);
 
+// What the last results held, per group, for the counts on the kind chips. Counted
+// without the kind filter, so every chip keeps its number while one is chosen.
+let searchCounts = null;
 function searchResultsHtml(all = items()) {
   searchIndex ??= buildIndex(all, searchContext(all));
   const results = search(searchIndex, all, state.searchQuery, state.searchFilters);
+  const unkinded = state.searchFilters.kind ? search(searchIndex, all, state.searchQuery, { ...state.searchFilters, kind: null }) : results;
+  searchCounts = Object.fromEntries(Object.entries(unkinded).map(([g, list]) => [g, list.length]));
   return searchViews.searchResults(results, state.searchQuery, { extracted: store.allExtracted(), items: all, searching: searching() });
 }
 
@@ -495,6 +522,10 @@ function keepSearchFocus(typing) {
 function paintSearchResults() {
   const box = document.getElementById('search-results');
   if (box) box.innerHTML = searchResultsHtml();
+  // The kind chips' counts follow the typing too.
+  const row = app.querySelector('.search-screen [aria-label="Kind"]');
+  const fresh = row && new DOMParser().parseFromString(searchViews.searchScreen({ filters: state.searchFilters, counts: searching() ? searchCounts : null }), 'text/html').querySelector('[aria-label="Kind"]');
+  if (fresh) row.innerHTML = fresh.innerHTML;
 }
 
 function setSearchFilter(key, value) {
@@ -507,6 +538,14 @@ function closeSearch() {
   window.scrollTo(0, 0);
   render();
 }
+
+// A box marked data-grow starts short and grows with what is typed.
+document.addEventListener('input', (event) => {
+  const box = event.target.closest?.('textarea[data-grow]');
+  if (!box) return;
+  box.style.height = 'auto';
+  box.style.height = `${box.scrollHeight + 2}px`;
+});
 
 app.addEventListener('input', (event) => {
   if (event.target.matches('[data-me-search]')) {
@@ -720,9 +759,10 @@ async function saveCapture(result) {
       return;
     }
   }
-  // Typed or pasted nothing but a web address: that's a link idea.
+  // A link (from Link, or typed or pasted bare): a link idea; any text is its note.
   const idea = ideas.newIdea(
-    !media && model.isJustUrl(result.text) ? { url: result.text } : { text: result.text, media },
+    result.url ? { url: result.url, note: result.text ?? '', media }
+      : !media && model.isJustUrl(result.text) ? { url: result.text } : { text: result.text, media },
     now, id,
   );
   if (!result.asTask) {
@@ -741,12 +781,10 @@ async function saveCapture(result) {
 
 // ---------- the + composer ----------
 
-// What is being written: { kind, text, media, remindAt, timeframe }. Nothing is
+// What is being written: { kind, text, url, media, remindAt, timeframe }. Nothing is
 // saved until the kind's save button; Cancel and the backdrop drop it.
+// + always opens on Note; "Log a win" and the like open on their own kind.
 let compose = null;
-const COMPOSE_KEY = 'secondbrain-compose-kind';
-const lastKind = () => { try { return localStorage.getItem(COMPOSE_KEY) || 'note'; } catch { return 'note'; } };
-const rememberKind = (kind) => { try { localStorage.setItem(COMPOSE_KEY, kind); } catch { /* private mode */ } };
 
 function dropComposeMedia() {
   if (compose?.media?.previewUrl) URL.revokeObjectURL(compose.media.previewUrl);
@@ -755,14 +793,14 @@ function dropComposeMedia() {
 
 function openComposer(kind = null) {
   dropComposeMedia();
-  compose = { kind: kind ?? lastKind(), text: '', media: null, remindAt: null, timeframe: 'today' };
+  compose = { kind: kind ?? 'note', text: '', url: null, media: null, remindAt: null, timeframe: 'today' };
   if (compose.kind === 'mood') compose.kind = 'note';
   showComposer({ focus: true });
 }
 
 function showComposer({ focus = false } = {}) {
   if (!compose) return;
-  const html = composeViews.composeSheet(compose, new Date());
+  const html = composeViews.composeSheet(compose, new Date(), { canPaste: Boolean(navigator.clipboard?.readText) });
   // Repaints in place when already open, so a kind tap doesn't replay the sheet's entrance.
   const shown = overlay.querySelector('.sheet > .compose')?.parentElement;
   const body = shown ?? sheet.open(html, () => { dropComposeMedia(); compose = null; });
@@ -785,6 +823,7 @@ function readComposer() {
   const form = overlay.querySelector('form.compose');
   if (!form || !compose) return;
   compose.text = form.text.value;
+  if (form.url) compose.url = form.url.value;
   if (form.remindAt) compose.remindAt = form.remindAt.value ? new Date(form.remindAt.value).toISOString() : null;
 }
 
@@ -814,13 +853,18 @@ async function saveComposer() {
   if (!c) return;
   const text = c.text.trim();
   const now = new Date();
-  rememberKind(c.kind);
   if (c.kind === 'note' || c.kind === 'task') {
-    if (!text && !c.media) { overlay.querySelector('form.compose textarea')?.focus(); return; }
+    const url = c.url != null && c.kind === 'note' ? model.normalizeUrl(c.url) : null;
+    if (c.url != null && c.url.trim() && c.kind === 'note' && !url) {
+      overlay.querySelector('form.compose [data-error]')?.removeAttribute('hidden');
+      overlay.querySelector('form.compose input[name="url"]')?.focus();
+      return;
+    }
+    if (!text && !c.media && !url) { overlay.querySelector('form.compose textarea')?.focus(); return; }
     compose = null;
     sheet.close();
     await saveCapture({
-      text, blob: c.media?.blob ?? null, mediaType: c.media?.mediaType ?? null, ink: c.media?.ink ?? null,
+      text, url, blob: c.media?.blob ?? null, mediaType: c.media?.mediaType ?? null, ink: c.media?.ink ?? null,
       remindAt: c.kind === 'task' ? c.remindAt : null, asTask: c.kind === 'task', timeframe: c.remindAt ? null : c.timeframe,
     });
     if (c.media?.previewUrl) URL.revokeObjectURL(c.media.previewUrl);
@@ -857,11 +901,20 @@ async function saveComposer() {
   }
 }
 
-// Holding + for a moment records a voice note straight to the Inbox.
+// Holding + for a moment records a voice note straight to the Inbox. A bubble
+// says so until + is first used, on this device.
+const HOLD_HINT_KEY = 'secondbrain-hold-hint-seen';
+function holdHintSeen() { try { return localStorage.getItem(HOLD_HINT_KEY) === '1'; } catch { return true; } }
+function markHoldHintSeen() {
+  if (holdHintSeen()) return;
+  try { localStorage.setItem(HOLD_HINT_KEY, '1'); } catch { /* private mode */ }
+  document.querySelector('.tab-hint')?.remove();
+}
 let holdTimer = null;
 let held = false;
 document.addEventListener('pointerdown', (event) => {
   if (!event.target.closest('.tab-add')) return;
+  markHoldHintSeen();
   held = false;
   clearTimeout(holdTimer);
   holdTimer = setTimeout(() => { held = true; runCapture('audio'); }, 500);
@@ -1449,7 +1502,7 @@ const checkedStrengths = (form) => [...form.querySelectorAll('input[name="streng
 // Today: question card, "Me today", then today's tasks.
 function todayHtml(all, now, loading) {
   const strip = loading ? '' : meViews.meStrip(meLib.meToday(all, now));
-  return taskViews.today(all, now, { context: state.context, contexts: contextList(settings()), loading, showAll: state.todayAll, strip });
+  return taskViews.today(all, now, { context: state.context, contexts: contextList(settings()), loading, showAll: state.todayAll, strip, extracted: store.allExtracted() });
 }
 
 // The grid opens on the newest day (right); a re-draw keeps where it was scrolled.
@@ -1515,7 +1568,7 @@ function showCheckinSheet({ top = false, focus = null } = {}) {
   const opts = { today: checkin.dayKey(new Date()), dietOptions: dietOptions(), isNew: checkinState.isNew, transcript: voiced ? store.extracted(checkinState.id)?.transcript ?? '' : '' };
   const html = checkinState.quick
     ? checkinViews.quickMoodSheet(currentCheckin(), { ...opts, quick: checkin.topFeelings(items()) })
-    : checkinViews.checkinSheet(currentCheckin(), opts);
+    : checkinViews.checkinSheet(currentCheckin(), { ...opts, quick: checkin.topFeelings(items()) });
   const shown = overlay.querySelector(checkinState.quick ? '.sheet > .quick-mood' : '.sheet > .checkin-sheet:not(.quick-mood)')?.parentElement;
   const body = shown ?? sheet.open(html, () => { commitCheckinForm(); checkinState = null; render(); }, checkinState.back);
   if (shown) {
@@ -1749,23 +1802,16 @@ function showReread() {
   body.scrollTop = 0;
 }
 
-// From a task sheet or the pick sheet, closing the reread goes back to that task.
+// From a task sheet, closing the reread goes back to that task.
 function openReread(el) {
   let back = null;
   const taskForm = el.closest('form.task-sheet');
-  const pick = el.closest('.pick-body');
   if (taskForm) {
     commitTaskForm();
     const { id } = taskForm.dataset;
     const taskBack = taskSheetState?.back ?? null;
     taskSheetState = null;
     back = () => { if (store.get(id)?.state === 'open') openTaskSheet(id, taskBack); };
-  } else if (pick) {
-    const id = pick.querySelector('[data-action="task-done"]')?.dataset.id;
-    back = () => {
-      const task = store.get(id);
-      if (task?.state === 'open') sheet.open(taskViews.pickSheet(task, { hasBank: bank.hasBank(items()) || menu.hasBiggest(items()) }));
-    };
   }
   rereadState = { shown: [], back };
   showReread();
@@ -1992,6 +2038,7 @@ const actions = {
   capture(el) { runCapture(el.dataset.kind); },
   'compose-open'(el) {
     if (held) { held = false; return; } // the long press already started a recording
+    markHoldHintSeen();
     if (el.dataset.kind === 'mood') { openNewMood(); return; }
     openComposer(el.dataset.kind ?? null);
   },
@@ -2009,8 +2056,23 @@ const actions = {
     showComposer({ focus: true });
   },
   'compose-tool'(el) {
-    if (el.dataset.tool === 'link') { readComposer(); dropComposeMedia(); compose = null; sheet.close(); openLinkSheet(); return; }
+    if (el.dataset.tool === 'link') {
+      readComposer();
+      compose.url ??= '';
+      showComposer();
+      overlay.querySelector('form.compose input[name="url"]')?.focus();
+      return;
+    }
     attachToCompose(el.dataset.tool);
+  },
+  'compose-unlink'() { readComposer(); compose.url = null; showComposer(); },
+  async 'compose-paste'() {
+    readComposer();
+    const text = await navigator.clipboard.readText().catch(() => '');
+    const url = model.normalizeUrl(text.trim());
+    if (!url) { toast('No web address to paste'); return; }
+    compose.url = url;
+    showComposer();
   },
   'compose-unattach'() { readComposer(); dropComposeMedia(); showComposer(); },
   'compose-when'(el) { readComposer(); compose.timeframe = el.dataset.timeframe; showComposer(); },
@@ -2046,6 +2108,7 @@ const actions = {
     if (state.view !== 'me') { state.view = 'me'; window.scrollTo(0, 0); }
     render();
   },
+  'me-filters'() { state.meFiltersOpen = !state.meFiltersOpen; render(); },
   'me-earlier'() { state.meDays += meLib.ME_DAYS; render(); },
   close() { sheet.close(); },
   'search-open'() {
@@ -2115,6 +2178,7 @@ const actions = {
     saveTask(tasks.completeTask(item, new Date()), item);
     if ('close' in el.dataset) sheet.close();
     releaseWaiters();
+    doneToast(item);
   },
   'task-open'(el) {
     const page = el.closest('.project-page');
@@ -2689,7 +2753,15 @@ const actions = {
     if (!item) return;
     if (el.dataset.choice === 'done') burst(event.clientX, event.clientY);
     saveTask(tasks.answerStillWant(item, el.dataset.choice, new Date()), item);
-    if (el.dataset.choice === 'done') releaseWaiters();
+    if (el.closest('.sheet')) sheet.close();
+    if (el.dataset.choice === 'done') { releaseWaiters(); doneToast(item); }
+  },
+  // "Later…" on a carried-over row: the full Still want this? choices, in a sheet.
+  'carry-later'(el) {
+    const task = store.get(el.dataset.id);
+    if (task?.state !== 'open') return;
+    const all = items();
+    sheet.open(`<div class="sheet-body carry-sheet">${taskViews.stillWantCard(task, new Date(), { hasBank: bank.hasBank(all) || menu.hasBiggest(all), system: all.find((i) => i.id === task.checkSystemId) })}</div>`);
   },
   'follow-up'(el) {
     const item = store.get(el.dataset.id);
@@ -2712,30 +2784,6 @@ const actions = {
       toast('Let go');
       releaseWaiters();
     }
-  },
-  // The first pick of the day asks "Low day?"; the answer is kept on this device for the day.
-  pick(el) {
-    const now = new Date();
-    const lowDay = readLowDay(globalThis.localStorage, checkin.dayKey(now));
-    if (lowDay === null) {
-      if (!tasks.pickOne(items(), now)) { toast('Nothing to pick from yet'); return; }
-      sheet.open(taskViews.lowDayAsk());
-      return;
-    }
-    const item = tasks.pickOne(items(), now, Math.random, el.dataset.not ?? null, { lowDay });
-    if (!item) { toast('Nothing to pick from yet'); return; }
-    sheet.open(taskViews.pickSheet(item, { hasBank: bank.hasBank(items()) || menu.hasBiggest(items()), lowDay }));
-  },
-  'lowday-answer'(el) {
-    writeLowDay(globalThis.localStorage, checkin.dayKey(new Date()), el.dataset.low === 'yes');
-    actions.pick({ dataset: {} });
-  },
-  'pick-lowday'(el) {
-    const day = checkin.dayKey(new Date());
-    const low = !readLowDay(globalThis.localStorage, day);
-    writeLowDay(globalThis.localStorage, day, low);
-    // Turning a low day on may keep the 🌱 task showing; turning it off moves on.
-    actions.pick({ dataset: low ? {} : { not: el.dataset.id } });
   },
   async 'ms-signin'() {
     if (!msAuth) return;

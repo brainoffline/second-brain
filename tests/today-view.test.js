@@ -42,9 +42,11 @@ test('Today shows one card at a time: oldest still-want first, then follow-up, t
   const waiting = waitOnExternal(mk('waits', 'month', at(2026, 12, 19)), "Sam's reply", at(2026, 12, 10));
   const letGo = placeOnGrid(mk('meh', 'someday', at(2026, 12, 1)), 'drop', at(2026, 12, 1));
 
+  // A carried-over today task asks in its row; the card is for the rest.
   let html = today([newer, oldest, waiting, letGo], now, {});
   assert.equal(cards(html), 1);
-  assert.match(html, /data-action="still-want" data-choice="week" data-id="oldest"/);
+  assert.match(html, /data-action="still-want" data-choice="today" data-id="oldest"/);
+  assert.match(html, /data-action="still-want" data-choice="week" data-id="newer"/);
 
   html = today([waiting, letGo], now, {});
   assert.equal(cards(html), 1);

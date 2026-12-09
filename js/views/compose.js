@@ -1,4 +1,4 @@
-// The one place to add anything: say what it is, then type, speak, snap or draw.
+// The one place to add anything: type, speak, snap or draw, then say what it is.
 // Pure: state in, markup out; events are wired in main.js through data-action.
 
 import { esc, ICONS, reminderPicker } from '../views.js';
@@ -23,8 +23,11 @@ export const mediaFits = (kind, mediaType) => (TOOLS[kind] ?? []).includes(TOOL_
 
 const MEDIA_LABEL = { audio: 'Voice note', photo: 'Photo', drawing: 'Drawing' };
 
-// c: { kind, text, media: { mediaType, previewUrl } | null, remindAt, timeframe }.
-export function composeSheet(c, now) {
+// c: { kind, text, url, media: { mediaType, previewUrl } | null, remindAt, timeframe }.
+// Text first, with a big mic inside the box (notes and tasks); then Photo, Draw
+// and Link; then "Save as" kind chips. url is null until Link is tapped; then a
+// web-address field sits above the text, which becomes the link's note.
+export function composeSheet(c, now, { canPaste = false } = {}) {
   const kind = kindOf(c.kind);
   const chips = COMPOSE_KINDS.map((k) => `<button type="button" class="chip compose-kind${k.id === kind.id ? ' on' : ''}" data-action="compose-kind" data-kind="${k.id}" aria-pressed="${k.id === kind.id}">${k.mark} ${k.label}</button>`).join('');
   const media = c.media
@@ -35,15 +38,24 @@ export function composeSheet(c, now) {
         <span>${MEDIA_LABEL[c.media.mediaType] ?? 'Attachment'}</span>
         <button type="button" class="btn btn-quiet" data-action="compose-unattach" aria-label="Remove attachment">✕</button>
       </div>` : '';
+  const can = TOOLS[kind.id] ?? [];
+  const mic = can.includes('audio') && !c.media
+    ? `<button type="button" class="compose-mic" data-action="compose-tool" data-tool="audio" aria-label="Record a voice note">${ICONS.audio}</button>` : '';
   const tool = (t, icon, label, cls) => `<button type="button" class="compose-tool ${cls}" data-action="compose-tool" data-tool="${t}">${ICONS[icon]}<span>${label}</span></button>`;
-  const tools = takesMedia(kind.id)
-    ? `<div class="compose-tools">${TOOLS[kind.id].filter((t) => t === 'link' || !c.media).map((t) => ({
-      audio: () => tool('audio', 'audio', 'Voice', 'cap-audio'),
+  const shown = can.filter((t) => t !== 'audio' && (t === 'link' ? c.url == null : !c.media));
+  const tools = shown.length
+    ? `<div class="compose-tools">${shown.map((t) => ({
       photo: () => tool('photo', 'photo', 'Photo', 'cap-photo'),
       draw: () => tool('draw', 'draw', 'Draw', 'cap-draw'),
       link: () => tool('link', 'link', 'Link', 'cap-link'),
     })[t]()).join('')}</div>`
     : '';
+  const link = c.url != null && can.includes('link') ? `
+    <div class="field compose-link"><label class="field-label" for="compose-url">${ICONS.link} Web address</label>
+      <div class="compose-link-row"><input id="compose-url" name="url" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="example.com/useful-page" value="${esc(c.url)}">
+      ${canPaste ? '<button type="button" class="chip" data-action="compose-paste">Paste</button>' : ''}
+      <button type="button" class="btn btn-quiet" data-action="compose-unlink" aria-label="Remove link">✕</button></div>
+      <p class="field-error" data-error hidden>That doesn't look like a web address.</p></div>` : '';
   const when = kind.id === 'task' ? `
     ${reminderPicker(now, c.remindAt)}
     <div class="field" data-timeframes ${c.remindAt ? 'hidden' : ''}>
@@ -52,13 +64,14 @@ export function composeSheet(c, now) {
     </div>` : '';
   return `
   <form class="sheet-body compose" data-form="compose" novalidate>
-    <span class="field-label">This is a…</span>
-    <div class="chips compose-kinds" role="group" aria-label="Kind">${chips}</div>
-    <p class="muted compose-hint">${esc(kind.hint)}</p>
-    <label class="field"><span class="sr-only">${esc(kind.label)}</span>
-      <textarea name="text" rows="2" autocomplete="off" placeholder="${esc(kind.placeholder)}">${esc(c.text ?? '')}</textarea></label>
+    ${link}
+    <label class="field compose-text"><span class="sr-only">${esc(kind.label)}</span>
+      <textarea name="text" rows="3" autocomplete="off" placeholder="${esc(c.url != null ? 'Why it’s useful (optional)' : mic ? `${kind.placeholder} Type, or tap the mic` : kind.placeholder)}">${esc(c.text ?? '')}</textarea>${mic}</label>
     ${media}
     ${tools}
+    <span class="field-label">Save as</span>
+    <div class="chips compose-kinds" role="group" aria-label="Save as">${chips}</div>
+    <p class="muted compose-hint">${esc(kind.hint)}</p>
     ${when}
     <div class="actions">
       <button type="button" class="btn btn-strong" data-action="compose-save">${esc(kind.save)}</button>

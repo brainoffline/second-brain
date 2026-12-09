@@ -19,12 +19,13 @@ const PER_GROUP = 30;
 const chip = (action, attrs, on, label) =>
   `<button type="button" class="chip${on ? ' on' : ''}" data-action="${action}" ${attrs} aria-pressed="${on}">${label}</button>`;
 
-const extraCount = (f) => ['projectId', 'quadrant', 'timeframe', 'waiting', 'from', 'to'].filter((k) => f[k]).length;
+const extraCount = (f) => ['context', 'projectId', 'quadrant', 'timeframe', 'waiting', 'from', 'to'].filter((k) => f[k]).length;
 
-function moreFilters(f, projects) {
+function moreFilters(f, projects, contexts) {
   const projectChips = projects.map((p) => chip('search-project', `data-id="${esc(p.id)}"`, f.projectId === p.id, `${esc(p.emoji)} ${esc(p.name)}`)).join('');
   return `
   <div class="search-more">
+    ${contexts.length ? contextFilter(f.context, contexts, 'search-context', { edit: false }) : ''}
     <div class="chips" role="group" aria-label="Square">${QUADRANTS.map((q) => chip('search-quadrant', `data-quadrant="${q.id}"`, f.quadrant === q.id, `${q.emoji} ${esc(q.label)}`)).join('')}</div>
     <div class="chips" role="group" aria-label="When">${TIMEFRAMES.map((t) => chip('search-timeframe', `data-timeframe="${t}"`, f.timeframe === t, TIMEFRAME_LABEL[t])).join('')}
       ${chip('search-waiting', '', Boolean(f.waiting), '⏳ Waiting')}</div>
@@ -37,19 +38,24 @@ function moreFilters(f, projects) {
   </div>`;
 }
 
-// opts: { query, filters, contexts, projects, moreOpen, resultsHtml }.
-export function searchScreen({ query = '', filters = {}, contexts = [], projects = [], moreOpen = false, resultsHtml = '' } = {}) {
+// opts: { query, filters, contexts, projects, moreOpen, resultsHtml, counts }.
+// counts: group -> number found, shown on the kind chips while searching.
+export function searchScreen({ query = '', filters = {}, contexts = [], projects = [], moreOpen = false, resultsHtml = '', counts = null } = {}) {
   const n = extraCount(filters);
+  const countOf = (id) => {
+    if (!counts) return '';
+    const v = id ? (id === 'win' || id === 'setback' ? null : counts[id] ?? 0) : Object.entries(counts).filter(([g]) => g !== 'win' && g !== 'setback').reduce((a, [, x]) => a + x, 0);
+    return v ? ` <b class="chip-count">${v}</b>` : '';
+  };
   return `
   <section class="search-screen">
     <div class="search-bar">
       <button type="button" class="search-back" data-action="search-close" aria-label="Close search">←</button>
       <label class="search">${ICONS.search}<input type="search" data-search-input value="${esc(query)}" placeholder="Search everything" aria-label="Search everything" enterkeyhint="search" autocomplete="off" spellcheck="false"></label>
     </div>
-    <div class="chips" role="group" aria-label="Kind">${KINDS.map(([id, label]) => chip('search-kind', `data-kind="${id}"`, (filters.kind ?? '') === id, label)).join('')}</div>
-    ${contextFilter(filters.context, contexts, 'search-context')}
-    <button type="button" class="link" data-action="search-more" aria-expanded="${moreOpen}">More filters${n ? ` (${n})` : ''} ${moreOpen ? '▾' : '▸'}</button>
-    ${moreOpen ? moreFilters(filters, projects) : ''}
+    <div class="chips-row" role="group" aria-label="Kind">${KINDS.map(([id, label]) => chip('search-kind', `data-kind="${id}"`, (filters.kind ?? '') === id, `${label}${countOf(id)}`)).join('')}</div>
+    <button type="button" class="link" data-action="search-more" aria-expanded="${moreOpen}">Filters${n ? ` (${n})` : ''} ${moreOpen ? '▾' : '▸'}</button>
+    ${moreOpen ? moreFilters(filters, projects, contexts) : ''}
     <div id="search-results">${resultsHtml}</div>
   </section>`;
 }
