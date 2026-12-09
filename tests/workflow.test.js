@@ -175,15 +175,13 @@ test('composer: an attachment shows with a remove button and hides the other too
 
 // ---------- Lists / More switch ----------
 
-test('subNav: Lists has Inbox (with count), Tasks, Ideas; More has Inspire, Music and a Voice lab link', () => {
+test('subNav: Lists has Inbox (with count), Tasks, Ideas; More has Inspire and Music', () => {
   const items = [{ id: 'i', kind: 'idea', status: 'inbox' }];
   const lists = subNav('tasks', items);
   assert.deepEqual([...lists.matchAll(/data-view="(\w+)"/g)].map((m) => m[1]), ['inbox', 'tasks', 'ideas']);
   assert.match(lists, /data-view="tasks" aria-pressed="true"/);
   assert.match(lists, /seg-count">1</);
   assert.deepEqual([...subNav('music', []).matchAll(/data-view="(\w+)"/g)].map((m) => m[1]), ['inspire', 'music']);
-  assert.match(subNav('music', []), /<a class="seg-btn seg-link" href="lab\/">Voice lab<\/a>/);
-  assert.doesNotMatch(subNav('tasks', []), /Voice lab/);
   assert.equal(subNav('today', []), '');
   assert.equal(subNav('me', []), '');
 });

@@ -1967,7 +1967,6 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 @media (prefers-color-scheme: dark) { .tab-add { background: var(--day-bg); color: var(--day-ink); } }
 
 .subnav { margin-top: -2px; }
-.seg-link { display: grid; place-items: center; text-decoration: none; }
 .seg3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .seg-count { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 99px; background: var(--a1); color: var(--ink-on-accent); font-size: 12px; }
 

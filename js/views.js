@@ -216,17 +216,14 @@ export function bottomNav(view, items, { slide = null, nowMs = 0 } = {}) {
   return `<nav class="tabs" aria-label="Sections" style="--from:${s.from};--to:${s.to};--nav-t:${elapsed}ms">${pill}${tab('today')}${tab('lists')}${plus}${tab('me')}${tab('more')}</nav>`;
 }
 
-// The switch at the top of Lists (Inbox, Tasks, Ideas) and More (Inspire, Music, Voice lab).
+// The switch at the top of Lists (Inbox, Tasks, Ideas) and More (Inspire, Music).
 export function subNav(view, items) {
   const group = TAB_OF[view];
   const parts = group === 'lists' ? [['inbox', 'Inbox'], ['tasks', 'Tasks'], ['ideas', 'Ideas']]
     : group === 'more' ? [['inspire', 'Inspire'], ['music', 'Music']] : null;
   if (!parts) return '';
   const n = inboxCountOf(items);
-  // More also links out to the voice lab, a separate test page.
-  const lab = group === 'more' ? '<a class="seg-btn seg-link" href="lab/">Voice lab</a>' : '';
-  const count = parts.length + (lab ? 1 : 0);
-  return `<div class="seg seg${count} subnav" role="group" aria-label="${group === 'lists' ? 'Lists' : 'More'}">${parts.map(([id, label]) => `<button type="button" class="seg-btn${view === id ? ' on' : ''}" data-action="nav" data-view="${id}" aria-pressed="${view === id}">${label}${id === 'inbox' && n ? ` <b class="seg-count">${n}</b>` : ''}</button>`).join('')}${lab}</div>`;
+  return `<div class="seg seg${parts.length} subnav" role="group" aria-label="${group === 'lists' ? 'Lists' : 'More'}">${parts.map(([id, label]) => `<button type="button" class="seg-btn${view === id ? ' on' : ''}" data-action="nav" data-view="${id}" aria-pressed="${view === id}">${label}${id === 'inbox' && n ? ` <b class="seg-count">${n}</b>` : ''}</button>`).join('')}</div>`;
 }
 
 // ---------- link capture ----------
