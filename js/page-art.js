@@ -104,21 +104,33 @@ function sun() {
     ${[[30, 0, 12], [60, 4, 14], [150, 2, 13], [176, 6, 11]].map(([x, d, t]) => `<circle class="a-rise" cx="${x}" cy="146" r="4" fill="rgba(255,255,255,.7)" style="--d:${d}s;--t:${t}s"/>`).join('')}`);
 }
 
-// My work day: the sun travels from sunrise, over the desk, to sunset and home.
+// My Day: sun, coffee and moon take turns jumping, like ticking off the day.
+// Drawn to fit (not cropped) so it reads the same on every screen.
 function routine() {
-  const sky = 'M20 112Q100 -4 180 112';
-  return svg(`
-    <path d="${sky}" fill="none" stroke="rgba(255,255,255,.8)" stroke-width="2" stroke-dasharray="3 6"/>
-    <line x1="8" y1="112.5" x2="192" y2="112.5" stroke="rgba(255,255,255,.9)" stroke-width="2"/>
-    <g transform="translate(20 96)"><path d="M-12 16a12 12 0 0 1 24 0z" fill="#ffd43b"/></g>
-    <g transform="translate(100 82)" fill="#fff">
-      <rect x="-15" y="0" width="30" height="20" rx="3"/><rect x="-11" y="4" width="22" height="12" rx="1.5" fill="#748ffc"/>
-      <rect x="-20" y="22" width="40" height="4" rx="2"/>
-    </g>
-    <g transform="translate(180 90)" fill="#fff">
-      <path d="M-12 22v-12l12-10 12 10v12z"/><rect x="-4" y="12" width="8" height="10" fill="#f08c00"/>
-    </g>
-    <g class="a-travel" style="offset-path: path('${sky}')"><circle r="9" fill="#ffd43b"/><circle r="13" fill="none" stroke="#fff" stroke-width="1.5" opacity=".7"/></g>`);
+  const hop = (x, d, body) => `<g transform="translate(${x} 78)"><g class="a-hop" style="--d:${d}s">${body}</g></g>`;
+  const sun = `<g class="a-spin-self">${Array.from({ length: 8 }, (_, i) => {
+    const a = (i / 8) * Math.PI * 2;
+    return `<path d="M${r1(Math.cos(a) * 21)} ${r1(Math.sin(a) * 21)}L${r1(Math.cos(a) * 28)} ${r1(Math.sin(a) * 28)}" stroke="#ff922b" stroke-width="4" stroke-linecap="round"/>`;
+  }).join('')}</g>
+    <circle r="18" fill="#ffd43b"/>
+    <rect x="-13" y="-7" width="11" height="7" rx="3" fill="#212529"/><rect x="2" y="-7" width="11" height="7" rx="3" fill="#212529"/>
+    <path d="M-2 -4h4" stroke="#212529" stroke-width="2"/>
+    <path d="M-7 6q7 7 14 0" fill="none" stroke="#e8590c" stroke-width="2.6" stroke-linecap="round"/>`;
+  const cup = `<path d="M-15 -10h26v16a11 11 0 0 1-11 11h-4a11 11 0 0 1-11-11z" fill="#fff"/>
+    <path d="M11 -5h4a6 6 0 0 1 0 12h-4" fill="none" stroke="#fff" stroke-width="4"/>
+    <circle cx="-7" cy="1" r="2" fill="#212529"/><circle cx="3" cy="1" r="2" fill="#212529"/>
+    <path d="M-6 7q4 4 8 0" fill="none" stroke="#e64980" stroke-width="2.2" stroke-linecap="round"/>
+    ${[-8, 0, 8].map((x, i) => `<path class="a-steam" style="--d:${i * 0.5}s" d="M${x} -14q-4 -6 0 -12t0 -12" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>`).join('')}`;
+  const moon = `<path d="M8 -20a20 20 0 1 0 12 32a16 16 0 1 1 -12 -32z" fill="#fff3bf"/>
+    <path d="M-6 -2q3 3 6 0" fill="none" stroke="#5f3dc4" stroke-width="2.2" stroke-linecap="round"/>
+    <text x="12" y="-14" font-size="10" font-weight="800" fill="#5f3dc4" class="a-twinkle" style="--d:.4s">z</text>
+    <text x="20" y="-24" font-size="8" font-weight="800" fill="#5f3dc4" class="a-twinkle" style="--d:1.2s">z</text>`;
+  const arrow = (x) => `<path d="M${x} 78h22" stroke="rgba(255,255,255,.9)" stroke-width="3" stroke-dasharray="1 6" stroke-linecap="round"/><path d="M${x + 22} 73l6 5-6 5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return `<svg class="art art-fit" viewBox="0 0 200 140" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    ${[[24, 24, 0], [176, 30, 1.2], [100, 18, 2.2], [40, 122, 1.8], [164, 120, 0.6]].map(([x, y, d]) => `<circle class="a-twinkle" cx="${x}" cy="${y}" r="3" fill="#fff" style="--d:${d}s"/>`).join('')}
+    ${arrow(56)}${arrow(116)}
+    ${hop(36, 0, sun)}${hop(100, 0.6, cup)}${hop(164, 1.2, moon)}
+  </svg>`;
 }
 
 const ART = { kind, habits, gtd, atomic, routine, sun };

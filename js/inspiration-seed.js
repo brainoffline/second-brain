@@ -121,32 +121,36 @@ Every action is a vote for the kind of person I am becoming. Instead of "I want 
   },
   {
     id: 'inspiration-my-day',
-    title: 'My work day',
+    title: 'My Day',
     card: 'routine', // drawn as a picture: one scene per ## section
+    // Rewritten after first release; copies nobody has edited move to this.
+    revisedAt: '2026-12-09T12:00:00.000Z',
     body: `## Morning
-- 💧 Glass of water, then breakfast
-- 📱 Glance at Today in Second Brain
-- 🎒 Pack: laptop, charger, badge, keys, lunch
-- 🚪 Leave on time
+- 🧠 Glance at Second Brain before breakfast
+- 📵 No brain-rot scrolling. No videos.
 
 ## Getting into work
 - ☕ Drink, sit down, breathe
 - 🎯 Pick the one thing that matters most today
 - 📅 Check the calendar for meetings
 - 📬 Email and Teams: 15 minutes, then close them
-- ▶️ Start the one thing
+- 🚀 Start the one thing
 
 ## Finishing work
-- ✅ Tick off what's done, log a win
-- 📝 Write tomorrow's first task
-- 🧹 Clear the desk, close the tabs
-- 🔒 Lock the screen, pack the bag
-- 🏦 Bank my day on the way home`,
+- ✅ Tick the finished tasks, log any wins
+- 📥 Capture unfinished work
+- 🗑️ Empty my head: write it all down
+- ⭐ One thing for tomorrow`,
   },
 ];
 
 export function seedPages(existing, now, makePage) {
   const have = new Set(existing.map((i) => i.id));
+  const byId = new Map(existing.map((i) => [i.id, i]));
+  // A seed page rewritten since: update copies still exactly as seeded.
+  const revised = SEED_PAGES
+    .filter((p) => p.revisedAt && byId.get(p.id)?.updatedAt === SEEDED_AT)
+    .map((p) => ({ ...byId.get(p.id), text: p.title, body: p.body, updatedAt: p.revisedAt }));
   const base = Date.parse(SEEDED_AT);
   return SEED_PAGES
     .map((p, i) => ({ p, createdAt: new Date(base + i * 60_000).toISOString() })) // keeps their order
@@ -155,6 +159,7 @@ export function seedPages(existing, now, makePage) {
       ...makePage({ title: p.title, body: p.body }, now, p.id),
       ...(p.card ? { card: p.card } : {}),
       createdAt,
-      updatedAt: SEEDED_AT,
-    }));
+      updatedAt: p.revisedAt ?? SEEDED_AT,
+    }))
+    .concat(revised);
 }

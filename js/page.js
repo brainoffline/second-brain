@@ -13,14 +13,15 @@ function inline(text) {
     .replace(/(^|[^*])\*(?!\s)(.+?)(?<!\s)\*(?!\*)/g, '$1<em>$2</em>');
 }
 
-// A routine page: each "## Heading" becomes a scene (sunrise, desk, sunset…)
-// with its bullets as big steps, joined top to bottom like a path.
+// A routine page: each "## Heading" becomes a big, silly, animated stage
+// (morning, work, finishing), its bullets big wobbling picture tiles.
 const SCENES = [
-  { test: /morning|wake|breakfast|home first|before work/i, kind: 'dawn', icon: '🌅' },
-  { test: /finish|end|leav|home|evening|close/i, kind: 'dusk', icon: '🌇' },
-  { test: /work|arriv|office|desk|start/i, kind: 'desk', icon: '💻' },
+  { test: /morning|wake|breakfast|before work/i, kind: 'dawn', icon: '🌞', decor: ['🍳', '🐓', '☀️', '🥞'] },
+  { test: /finish|end|leav|home|evening|close/i, kind: 'dusk', icon: '🌙', decor: ['💤', '✨', '🌈', '🎉'] },
+  { test: /work|arriv|office|desk|start/i, kind: 'desk', icon: '💼', decor: ['💡', '⚡', '📎', '🔥'] },
 ];
 const sceneFor = (title, i) => SCENES.find((s) => s.test.test(title)) ?? [SCENES[0], SCENES[2], SCENES[1]][i % 3];
+const DONT = /^(📵|🚫|⛔|❌)/u;
 
 export function routineSections(source) {
   const sections = [];
@@ -36,15 +37,18 @@ export function routineSections(source) {
 export function renderRoutine(source) {
   const sections = routineSections(source);
   if (!sections.length) return renderPage(source);
+  let n = 0;
   return `<ol class="routine">${sections.map((s, i) => {
     const scene = sceneFor(s.title, i);
-    return `<li class="routine-stage routine-${scene.kind}">
+    const decor = scene.decor.map((e, k) => `<span class="routine-decor d${k}" aria-hidden="true">${e}</span>`).join('');
+    return `<li class="routine-stage routine-${scene.kind}">${decor}
       <div class="routine-head"><span class="routine-icon" aria-hidden="true">${scene.icon}</span><h2>${inline(s.title)}</h2></div>
       <ol class="routine-steps">${s.steps.map((t) => {
+        const k = n++;
         const em = t.match(/^(\p{Extended_Pictographic}\uFE0F?)\s*(.*)$/u);
-        return em
-          ? `<li><span class="routine-emoji" aria-hidden="true">${em[1]}</span><span>${inline(em[2])}</span></li>`
-          : `<li><span class="routine-emoji routine-num" aria-hidden="true"></span><span>${inline(t)}</span></li>`;
+        const cls = `routine-step c${k % 6} w${k % 5}${DONT.test(t) ? ' dont' : ''}`;
+        const pic = em ? `<span class="routine-emoji" aria-hidden="true">${em[1]}</span>` : '<span class="routine-emoji routine-num" aria-hidden="true"></span>';
+        return `<li class="${cls}">${pic}<span class="routine-text">${inline(em ? em[2] : t)}</span></li>`;
       }).join('')}</ol>
     </li>`;
   }).join('')}</ol>`;
