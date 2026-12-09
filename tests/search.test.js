@@ -204,7 +204,7 @@ test('the screen keeps the query escaped and marks the chosen filters', () => {
   assert.match(html, /data-kind="task" aria-pressed="true"/);
   assert.match(html, /data-action="search-context" data-context="phone" aria-pressed="true"/);
   assert.match(html, /data-quadrant="do" aria-pressed="true"/);
-  assert.match(html, /More filters \(1\)/);
+  assert.match(html, /Filters \(2\)/, 'context now counts among the folded filters');
   assert.match(html, /id="search-results"/);
 });
 

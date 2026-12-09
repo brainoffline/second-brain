@@ -49,13 +49,13 @@ export function bankSheet(entry, { wins = [], today, saved = false, strengths = 
     <h2 class="ck-title">🏦 ${dayTitle(entry.day, today)}</h2>
     <p class="muted ck-hint">Lean to the good. A line or two is plenty; any box can stay empty.</p>
     <label class="field"><span class="field-label">Effort</span>
-      <textarea name="effort" rows="2" placeholder="What did you try or push through?">${esc(entry.effort ?? '')}</textarea></label>
+      <textarea name="effort" rows="2" data-grow placeholder="What did you try or push through?">${esc(entry.effort ?? '')}</textarea></label>
     <fieldset class="field bank-success"><legend class="field-label">Success</legend>
       ${boxes ? `<div class="bank-wins">${boxes}</div>` : ''}
-      <textarea name="successOwn" rows="2" aria-label="Your own successes, one per line" placeholder="Anything else that went right?">${esc(own)}</textarea>
+      <textarea name="successOwn" rows="2" data-grow aria-label="Your own successes, one per line" placeholder="Anything else that went right?">${esc(own)}</textarea>
     </fieldset>
     <label class="field"><span class="field-label">Progress</span>
-      <textarea name="progress" rows="2" placeholder="What's a bit further along than yesterday?">${esc(entry.progress ?? '')}</textarea></label>
+      <textarea name="progress" rows="2" data-grow placeholder="What's a bit further along than yesterday?">${esc(entry.progress ?? '')}</textarea></label>
     ${photoField(entry, { saved })}
     ${strengths ? strengthChips(strengths, entry.strengths ?? [], { label: 'What strength did today take?' }) : ''}
     <div class="actions">

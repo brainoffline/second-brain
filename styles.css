@@ -365,7 +365,7 @@ input[type="text"], input:not([type]), input[type="datetime-local"] {
 .tab {
   position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 2px;
   min-width: 0; min-height: 52px; justify-content: center;
-  font-size: 11px; font-weight: 600; color: var(--muted);
+  font-size: 12px; font-weight: 600; color: var(--muted);
 }
 .tab > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab.active { color: var(--day-ink); font-weight: 700; }
@@ -914,10 +914,10 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
   background: var(--page); font-size: 16px; font-family: inherit; resize: vertical;
 }
 .project-sheet .ctx-emoji { max-width: 140px; }
-.tasks-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.tasks-filter { align-items: center; }
 .ctx-filter { flex: 0 1 auto; }
 .chip.ctx-only { flex: none; min-width: 44px; min-height: 44px; padding: 0 10px; font-size: 18px; }
-.chip.ctx-only[data-context=""] { font-size: 14px; }
+.chip.ctx-only[data-context=""], .chip.ctx-only.on { font-size: 15px; }
 .tasks-filter .link { flex: none; }
 .seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--line); }
 .seg-btn { min-height: 40px; border-radius: 10px; font-size: 15px; font-weight: 600; color: var(--muted); }
@@ -2071,3 +2071,85 @@ body.has-player #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
 .splash-build { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); margin: 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 @keyframes splash-pulse { 50% { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) { .splash-icon { animation: none; } }
+
+/* ---------- UX review pass (Dec 2026) ---------- */
+
+/* One scrolling row of chips, no wrap, no visible scrollbar. */
+.chips-row { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 4px; scrollbar-width: none; }
+.chips-row::-webkit-scrollbar { display: none; }
+.chips-row > * { flex: none; }
+.chip-count { font-weight: 700; margin-left: 2px; opacity: .7; }
+.chip.ctx-edit, .chip.mode-toggle { min-height: 44px; font-size: 14px; }
+.chip.mode-toggle { margin-left: auto; }
+
+/* Today: carried-over rows ask Keep / Later in place. */
+.row.task.carried { flex-wrap: wrap; }
+.carry { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 12px 12px 56px; }
+.carry-tag { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--a3); color: var(--ink-on-accent); }
+.carry-btn { min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: 14px; font-weight: 600; color: var(--text); }
+.carry-btn.strong { background: var(--a3); border-color: transparent; color: var(--ink-on-accent); }
+.carry-sheet .still-want { border: 0; padding: 0; margin: 0; }
+
+/* Done today: folded under the list. */
+.done-today { margin-top: 10px; border: 1px dashed var(--line); border-radius: var(--radius); }
+.done-today summary { list-style: none; display: flex; justify-content: space-between; align-items: center; min-height: 48px; padding: 0 14px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.done-today summary::-webkit-details-marker { display: none; }
+.done-today[open] .done-chev { transform: rotate(90deg); }
+.done-today .list { padding: 0 8px 8px; }
+.done-title { text-decoration: line-through; color: var(--muted); }
+
+/* Me today: three equal chips. */
+.me-chips3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.me-chips3 .chip { justify-content: center; min-width: 0; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.me-chip.me-later { opacity: .6; }
+
+/* Toast with Undo. */
+#toast.has-undo { pointer-events: auto; display: flex; align-items: center; gap: 14px; border-radius: 14px; padding: 8px 8px 8px 16px; }
+.toast-undo { min-height: 36px; padding: 0 12px; border-radius: 999px; font-weight: 700; color: var(--a3); }
+
+/* Header: a dot on the person button while OneDrive wants signing in. */
+.hero-dot { position: absolute; top: 4px; right: 4px; width: 11px; height: 11px; border-radius: 50%; background: #f59f00; border: 2px solid var(--surface); }
+
+/* Tab bar: the Inbox count, and the one-time hold hint over +. */
+.tab-badge { position: absolute; top: 4px; left: calc(50% + 8px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--a1); color: var(--ink-on-accent); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.tab-hint { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); white-space: nowrap; pointer-events: none; background: var(--text); color: var(--page); font-size: 13px; font-weight: 600; padding: 7px 12px; border-radius: 10px; }
+.tab-hint::after { content: ''; position: absolute; left: 50%; top: 100%; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--text); }
+
+/* Composer: text first, a big mic inside the box. */
+.compose-text { position: relative; }
+.compose .compose-text textarea { min-height: 96px; padding-right: 64px; }
+.compose-mic { position: absolute; right: 8px; bottom: 10px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--a4); color: var(--ink-on-accent); }
+.compose-mic .icon { width: 24px; height: 24px; }
+.compose-tools { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+.compose-kinds { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.compose-kinds::-webkit-scrollbar { display: none; }
+.compose-kinds .chip { flex: none; }
+.compose-link-row { display: flex; gap: 6px; align-items: center; }
+.compose-link-row input { flex: 1; min-width: 0; }
+
+/* Quick mood: the saved banner and the folded extras. */
+.ck-saved { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--a2); color: var(--ink-on-accent); font-weight: 700; }
+.ck-undo { margin-left: auto; min-height: 36px; padding: 0 10px; font-weight: 600; text-decoration: underline; color: inherit; }
+.ck-more, .ck-rest { border: 1px dashed var(--line); border-radius: var(--radius); }
+.ck-more > summary, .ck-rest > summary { min-height: 48px; display: flex; align-items: center; gap: 6px; padding: 0 14px; font-weight: 600; cursor: pointer; }
+.ck-more[open] { padding-bottom: 12px; }
+.ck-more > .field, .ck-more > .ck-voice-field { margin: 10px 14px 0; }
+.ck-rest[open] { padding: 0 8px 8px; }
+.ck-rest .ck-row { margin-top: 6px; }
+/* Full sheet: the level word sits beside the name. */
+.ck-name { grid-row: 1 / span 2; align-self: center; }
+.ck-name .ck-val { font-size: 13px; font-weight: 500; color: var(--muted); }
+
+/* Bank: short boxes in the body font that grow; Save stays in reach. */
+.bank-sheet textarea { min-height: 0; font: inherit; }
+.bank-sheet .actions { position: sticky; bottom: calc(-18px - env(safe-area-inset-bottom)); background: var(--surface); padding: 12px 0 calc(6px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); margin-bottom: calc(-18px - env(safe-area-inset-bottom)); }
+
+/* Me: search with a filter button; tools fit in three. */
+.me-find { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.me-find .me-search { flex: 1; margin: 0; }
+.me-filter-btn { flex: none; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+.me-filter-btn.on { background: var(--a3); border-color: transparent; color: var(--ink-on-accent); }
+.me-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
+.me-tool { justify-content: center; padding: 0 8px; min-width: 0; }
+.me-filters { margin-top: 8px; }
+.projects-strip h2 { margin-top: 16px; }

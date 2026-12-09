@@ -94,9 +94,8 @@ function dots(action, attrs, label, value, t) {
 function moodRow(f, value) {
   return `
     <div class="ck-row" role="group" aria-label="${esc(f.label)}">
-      <span class="ck-name">${esc(f.label)}</span>
+      <span class="ck-name">${esc(f.label)}${value == null ? '' : ` <span class="ck-val">${esc(LEVELS[value])}</span>`}</span>
       <span class="ck-dots">${dots('ck-mood', `data-feeling="${f.id}"`, f.label, value, tone(f.tone))}</span>
-      <span class="ck-val">${value == null ? '–' : esc(LEVELS[value])}</span>
     </div>`;
 }
 
@@ -136,19 +135,28 @@ export function quickMoodSheet(c, { today, dietOptions = [], quick = [], isNew =
     const on = chosen.has(o.id);
     return `<button type="button" class="chip ck-diet-icon${on ? ' on' : ''}" data-action="ck-diet" data-id="${esc(o.id)}" aria-pressed="${on}" aria-label="${esc(o.name)}" title="${esc(o.name)}">${esc(o.emoji)}</button>`;
   }).join('');
+  // Each tap saves at once, so a face alone is a whole entry; the banner says so.
+  const face = overallFace(c.overall);
+  const saved = face
+    ? `<div class="ck-saved" role="status">✓ Saved · ${esc(face.face)} ${esc(face.label)}<button type="button" class="ck-undo" data-action="ck-overall" data-value="${c.overall}">Undo</button></div>` : '';
+  const extras = quick.some((id) => levelOf(c.moods?.[id]) != null) || others > 0 || chosen.size > 0 || String(c.notes ?? '').trim() || hasVoice(c);
   return `
   <form class="sheet-body checkin-sheet quick-mood" data-form="checkin" data-id="${esc(c.id)}" data-day="${esc(c.day)}" novalidate>
+    ${saved}
     <h2 class="ck-title">${isNew && c.day === today ? 'How are you?' : sheetTitle(c, today, isNew)}</h2>
-    <p class="muted ck-hint">One tap is enough. Add more only if you want to.</p>
+    ${face ? '' : '<p class="muted ck-hint">One tap saves it.</p>'}
     ${facesRow(c.overall ?? null)}
-    <div class="field"><span class="field-label">Anything stronger? <span class="muted">Tap to step 2 → 3 → 4 → off</span></span>
-      <div class="chips">${chips}${others ? `<span class="muted ck-others">+${others} more set</span>` : ''}</div></div>
-    ${dietOptions.length ? `<div class="field"><span class="field-label">Diet</span><div class="chips" role="group" aria-label="Diet">${diet}</div></div>` : ''}
-    <label class="field"><span class="field-label">Why? (optional)</span>
-      <input name="notes" value="${esc(c.notes ?? '')}" autocomplete="off" placeholder="What’s going on"></label>
-    ${voiceField(c, { transcript })}
+    <details class="ck-more"${extras ? ' open' : ''}>
+      <summary>Add more (optional) <span class="muted">feelings, diet, why, voice</span></summary>
+      <div class="field"><span class="field-label">Anything stronger? <span class="muted">Tap again for stronger</span></span>
+        <div class="chips">${chips}${others ? `<span class="muted ck-others">+${others} more set</span>` : ''}</div></div>
+      ${dietOptions.length ? `<div class="field"><span class="field-label">Diet</span><div class="chips" role="group" aria-label="Diet">${diet}</div></div>` : ''}
+      <label class="field"><span class="field-label">Why? (optional)</span>
+        <input name="notes" value="${esc(c.notes ?? '')}" autocomplete="off" placeholder="What’s going on"></label>
+      ${voiceField(c, { transcript })}
+    </details>
     <div class="actions">
-      <button type="button" class="btn btn-strong" data-action="checkin-done">Save</button>
+      <button type="button" class="btn btn-strong" data-action="checkin-done">Done</button>
       <button type="button" class="btn" data-action="checkin-full">All feelings ›</button>
     </div>
   </form>`;
@@ -164,12 +172,19 @@ function sheetTitle(c, today, isNew) {
 
 // opts: { today, dietOptions, isNew } — today is 'YYYY-MM-DD'; isNew (default: nothing
 // answered yet) when the sheet was opened for a fresh entry.
-export function checkinSheet(c, { today, dietOptions = [], isNew = isEmpty(c), transcript = '' }) {
+// quick: the feelings logged most; they and any already set show, the rest fold away.
+export function checkinSheet(c, { today, dietOptions = [], isNew = isEmpty(c), transcript = '', quick = null }) {
   const title = sheetTitle(c, today, isNew);
-  const group = (t, label) => `
+  const shownNow = (f) => !quick || quick.includes(f.id) || levelOf(c.moods?.[f.id]) != null;
+  const group = (t, label, moreLabel) => {
+    const all = FEELINGS.filter((f) => f.tone === t);
+    const rest = all.filter((f) => !shownNow(f));
+    return `
     <fieldset class="ck-group"><legend>${label}</legend>
-      ${FEELINGS.filter((f) => f.tone === t).map((f) => moodRow(f, levelOf(c.moods?.[f.id]))).join('')}
+      ${all.filter(shownNow).map((f) => moodRow(f, levelOf(c.moods?.[f.id]))).join('')}
+      ${rest.length ? `<details class="ck-rest"><summary>${moreLabel} · ${rest.length}</summary>${rest.map((f) => moodRow(f, null)).join('')}</details>` : ''}
     </fieldset>`;
+  };
   const chosen = new Set(c.diet ?? []);
   const extra = [...chosen].filter((id) => !dietOptions.some((o) => o.id === id)).map((id) => optionFor(dietOptions, id));
   const chips = [...dietOptions, ...extra].map((o) => {
@@ -180,14 +195,13 @@ export function checkinSheet(c, { today, dietOptions = [], isNew = isEmpty(c), t
   <form class="sheet-body checkin-sheet" data-form="checkin" data-id="${esc(c.id)}" data-day="${esc(c.day)}" novalidate>
     <h2 class="ck-title">${title}</h2>
     ${facesRow(c.overall ?? null)}
-    <p class="muted ck-hint">Tap how strong each one is (0 none – 4 very). Tap again to leave it blank.</p>
-    ${group('positive', 'Good feelings')}
-    ${group('hard', 'Hard feelings')}
+    <p class="muted ck-hint">Tap how strong each one is, 0 (none) to 4 (very). Tap the same number again to clear it.</p>
+    ${group('positive', 'Good feelings', 'More good feelings')}
+    ${group('hard', 'Hard feelings', 'More hard feelings')}
     <fieldset class="ck-group"><legend>Comedown</legend>
       <div class="ck-row" role="group" aria-label="Comedown">
-        <span class="ck-name">Comedown</span>
+        <span class="ck-name">Comedown${levelOf(c.comedown) === null ? '' : ` <span class="ck-val">${esc(LEVELS[c.comedown])}</span>`}</span>
         <span class="ck-dots">${dots('ck-comedown', '', 'Comedown', levelOf(c.comedown), 'cd')}</span>
-        <span class="ck-val">${levelOf(c.comedown) === null ? '–' : esc(LEVELS[c.comedown])}</span>
       </div>
       <label class="field ck-time"><span class="field-label">Started at (optional)</span>
         <input type="time" name="comedownAt" value="${timeOf(c.comedownAt) ?? ''}"></label>

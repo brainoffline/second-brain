@@ -84,7 +84,8 @@ function syncLine() {
 }
 
 // opts: { syncing } — true while a sync is running.
-export function header(theme, now, status, { syncing = false } = {}) {
+// signIn: OneDrive wants signing in; the person button carries a small dot.
+export function header(theme, now, status, { syncing = false, signIn = false } = {}) {
   return `
   <header class="hero">
     <div class="hero-art">${theme.svg}</div>
@@ -92,7 +93,7 @@ export function header(theme, now, status, { syncing = false } = {}) {
       <div class="hero-weekday">${esc(now.toLocaleDateString([], { weekday: 'long' }))}</div>
       <div class="hero-date">${esc(now.toLocaleDateString([], { day: 'numeric', month: 'long' }))}</div>
     </div>
-    <button class="hero-accounts" data-action="accounts-open" aria-label="Accounts">${ICONS.user}</button>
+    <button class="hero-accounts" data-action="accounts-open" aria-label="${signIn ? 'Accounts: sign in to OneDrive' : 'Accounts'}">${ICONS.user}${signIn ? '<span class="hero-dot" aria-hidden="true"></span>' : ''}</button>
     <button class="hero-search" data-action="search-open" aria-label="Search">${ICONS.search}</button>
     ${syncing ? syncLine() : ''}
   </header>
@@ -176,7 +177,7 @@ export function inbox(items, extracted, { loading = false } = {}) {
 
 // Four tabs and the + in the middle. Each view belongs to one tab.
 export const TABS = Object.freeze(['today', 'lists', 'me', 'more']);
-const TAB_LABELS = { today: 'Today', lists: 'Lists', me: 'Me', more: 'More' };
+const TAB_LABELS = { today: 'Today', lists: 'Lists', me: 'Me', more: 'Inspire' };
 const TAB_ICON = { today: 'today', lists: 'tasks', me: 'user', more: 'inspire' };
 export const TAB_OF = Object.freeze({
   today: 'today', inbox: 'lists', tasks: 'lists', ideas: 'lists',
@@ -201,7 +202,8 @@ export function navSlide(prev, view, nowMs) {
 export const inboxCountOf = (items) => items.filter((i) => i.kind === 'inbox' || (i.kind === 'idea' && i.status === 'inbox')).length;
 
 // opts: { slide, nowMs } — from navSlide; the pill starts `nowMs - slide.at` into its slide.
-export function bottomNav(view, items, { slide = null, nowMs = 0 } = {}) {
+// holdHint: show the one-time "Tap to write · hold to record" bubble over +.
+export function bottomNav(view, items, { slide = null, nowMs = 0, holdHint = false } = {}) {
   const inboxCount = inboxCountOf(items);
   const current = TAB_OF[view] ?? null;
   const index = columnOf(view);
@@ -210,9 +212,9 @@ export function bottomNav(view, items, { slide = null, nowMs = 0 } = {}) {
   const pill = index === -1 ? '' : '<span class="tab-pill" aria-hidden="true"></span>';
   const tab = (id) => `
     <button class="tab${current === id ? ' active' : ''}" data-action="nav" data-view="${id}" ${current === id ? 'aria-current="page"' : ''}>
-      ${ICONS[TAB_ICON[id]]}<span>${TAB_LABELS[id]}</span>${id === 'lists' && inboxCount ? '<i class="dot" aria-hidden="true"></i><span class="sr-only">, new in Inbox</span>' : ''}
+      ${ICONS[TAB_ICON[id]]}<span>${TAB_LABELS[id]}</span>${id === 'lists' && inboxCount ? `<b class="tab-badge" aria-hidden="true">${inboxCount > 99 ? '99+' : inboxCount}</b><span class="sr-only">, ${inboxCount} in Inbox</span>` : ''}
     </button>`;
-  const plus = `<button class="tab-add" data-action="compose-open" aria-label="Add something (hold to record a voice note)">${ICONS.plus}</button>`;
+  const plus = `<button class="tab-add" data-action="compose-open" aria-label="Add something (hold to record a voice note)">${ICONS.plus}</button>${holdHint ? '<span class="tab-hint" role="note">Tap to write · hold to record</span>' : ''}`;
   return `<nav class="tabs" aria-label="Sections" style="--from:${s.from};--to:${s.to};--nav-t:${elapsed}ms">${pill}${tab('today')}${tab('lists')}${plus}${tab('me')}${tab('more')}</nav>`;
 }
 
@@ -223,7 +225,7 @@ export function subNav(view, items) {
     : group === 'more' ? [['inspire', 'Inspire'], ['music', 'Music']] : null;
   if (!parts) return '';
   const n = inboxCountOf(items);
-  return `<div class="seg seg${parts.length} subnav" role="group" aria-label="${group === 'lists' ? 'Lists' : 'More'}">${parts.map(([id, label]) => `<button type="button" class="seg-btn${view === id ? ' on' : ''}" data-action="nav" data-view="${id}" aria-pressed="${view === id}">${label}${id === 'inbox' && n ? ` <b class="seg-count">${n}</b>` : ''}</button>`).join('')}</div>`;
+  return `<div class="seg seg${parts.length} subnav" role="group" aria-label="${group === 'lists' ? 'Lists' : 'Inspire'}">${parts.map(([id, label]) => `<button type="button" class="seg-btn${view === id ? ' on' : ''}" data-action="nav" data-view="${id}" aria-pressed="${view === id}">${label}${id === 'inbox' && n ? ` <b class="seg-count">${n}</b>` : ''}</button>`).join('')}</div>`;
 }
 
 // ---------- link capture ----------
